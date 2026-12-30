@@ -1,0 +1,813 @@
+// ---------- 1. YOUR DATA ----------
+// Everything you type lives in "s". Same storage name and shape as the original planner.
+const $ = id => document.getElementById(id);
+const KEY = 'planner2027';
+const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], balance: {}, theme: { name: 'Green', tint: true } });
+let s = blank();
+let ref = null, busy = false, dirty = false;
+
+const key = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = () => s.days[key(new Date())] ||= {};
+const month = () => key(new Date()).slice(0, 7);
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const toDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+function weekDates(offset = 0) {     // Monday to Sunday. 0 is this week, 1 is next week
+  const now = new Date(), monday = addDays(now, -((now.getDay() + 6) % 7) + offset * 7);
+  return [0, 1, 2, 3, 4, 5, 6].map(i => addDays(monday, i));
+}
+
+// Events look like { text, date: '2027-01-05', time: '18:30' }. An empty time means all day.
+// To-dos can have a date and time too, but don't need either.
+const byTime = (a, b) => (a.time || '').localeCompare(b.time || '');
+const eventsOn = k => s.events.filter(e => e.date === k).sort(byTime);
+const todosOn = k => s.todos.filter(t => t.date === k).sort(byTime);
+const isTodo = item => s.todos.includes(item);
+const itemsOn = k => [...eventsOn(k), ...todosOn(k)].sort(byTime);   // both, in time order
+
+// Counts days in a row. An unticked today doesn't break a streak until tomorrow.
+function streak(isDone) {
+  let d = new Date(), now = 0, best = 0, run = 0, last = null;
+  if (!isDone(s.days[key(d)] || {})) d = addDays(d, -1);
+  while (isDone(s.days[key(d)] || {})) { now++; d = addDays(d, -1); }
+  for (const k of Object.keys(s.days).sort()) {
+    if (!isDone(s.days[k])) continue;
+    run = last && key(addDays(toDate(last), 1)) === k ? run + 1 : 1;
+    best = Math.max(best, run); last = k;
+  }
+  return { now, best };
+}
+
+async function save() {
+  let stored = true;
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { stored = false; }
+  if (!ref) {
+    $('status').textContent = stored ? 'Saved on this device only' : 'Couldn’t save on this device';
+    return;
+  }
+  // Only used when the planner is opened inside Claude, as before
+  dirty = true;
+  if (busy) return;
+  busy = true;
+  try {
+    while (dirty) { dirty = false; await ref.set(JSON.parse(JSON.stringify(s))); }
+    $('status').textContent = 'Saved to your account';
+  } catch (e) { $('status').textContent = 'Couldn’t sync. Saved on this device only.'; }
+  busy = false;
+}
+function change() { render(); save(); }
+
+// ---------- 2. DRAWING THE SCREEN ----------
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function btn(className, text, label, onclick) {
+  const b = el('button', className, text);
+  b.type = 'button';
+  if (label) b.setAttribute('aria-label', label);
+  b.onclick = onclick;
+  return b;
+}
+const checkBtn = t => btn('check', '', (t.done ? 'Mark not done: ' : 'Mark done: ') + t.text, () => { t.done = !t.done; change(); });
+
+function eventRow(e) {
+  const now = new Date(), clock = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const past = e.date < key(now) || (e.date === key(now) && e.time && e.time < clock);
+  const li = el('li', past ? 'past' : '');
+  li.append(el('span', 'time', e.time || 'All day'), btn('item', e.text, 'Edit event: ' + e.text, () => openSheet('event', e)));
+  return li;
+}
+function todoRow(t, canDelete) {
+  const li = el('li', t.done ? 'done' : ''), text = btn('item text', t.text, 'Edit to-do: ' + t.text, () => openSheet('todo', t));
+  if (canDelete && t.date && t.date < key(new Date()) && !t.done)
+    text.append(el('span', 'late', 'Due ' + toDate(t.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })));
+  if (t.time) text.prepend(el('span', 'at', t.time + ' '));
+  li.append(checkBtn(t), text);
+  if (canDelete) li.append(btn('del', '×', 'Delete: ' + t.text, () => { s.todos.splice(s.todos.indexOf(t), 1); change(); }));
+  return li;
+}
+const dayItems = k => itemsOn(k).map(x => isTodo(x) ? todoRow(x, false) : eventRow(x));
+
+// To-dos for today: ones with no date, due today, or overdue
+function todaysTodos() {
+  const k = key(new Date());
+  return s.todos.filter(t => !t.date || t.date === k || (t.date < k && !t.done));
+}
+
+function drawAgenda() {
+  const now = new Date(), events = eventsOn(key(now)), todos = todaysTodos();
+  $('agenda').replaceChildren(...(events.length ? events.map(eventRow) : [el('li', 'empty', 'No events today.')]));
+  $('todos').replaceChildren(...(todos.length ? todos.map(t => todoRow(t, true)) : [el('li', 'empty', 'Nothing to do yet.')]));
+  $('todosCount').textContent = todos.length ? todos.filter(t => t.done).length + ' of ' + todos.length : '';
+
+  $('upcoming').textContent = '';
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(now, i), rows = dayItems(key(d));
+    if (!rows.length) continue;
+    const ul = el('ul');
+    ul.append(...rows);
+    $('upcoming').append(el('h3', '', (i === 1 ? 'Tomorrow, ' : '') + d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })), ul);
+  }
+  if (!$('upcoming').children.length) $('upcoming').append(el('p', 'empty', 'Nothing coming up. Add an event or a dated to-do.'));
+}
+
+function drawTop() {
+  const saved = (s.days[key(new Date())] || {}).top || [];
+  if (!$('top').children.length) for (let i = 0; i < 3; i++) {       // build the three lines once
+    const li = el('li'), input = el('input');
+    input.placeholder = ['Most important', 'Second', 'Third'][i];
+    input.setAttribute('aria-label', 'Top 3, number ' + (i + 1));
+    input.enterKeyHint = 'done';
+    const slot = () => { const top = today().top ||= [{ text: '' }, { text: '' }, { text: '' }]; return top[i]; };
+    input.onchange = () => { const t = slot(); t.text = input.value.trim(); if (!t.text) t.done = false; change(); };
+    input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
+    li.append(btn('check', '', '', () => { if (!input.value.trim()) return input.focus(); const t = slot(); t.text = input.value.trim(); t.done = !t.done; change(); }), input);
+    $('top').append(li);
+  }
+  [...$('top').children].forEach((li, i) => {
+    const t = saved[i] || { text: '' }, input = li.querySelector('input');
+    li.className = t.done ? 'done' : '';
+    li.querySelector('.check').setAttribute('aria-label', t.done ? 'Mark number ' + (i + 1) + ' not done' : 'Mark number ' + (i + 1) + ' done');
+    if (document.activeElement !== input) input.value = t.text;
+  });
+  const set = saved.filter(t => t.text);
+  $('topCount').textContent = set.length ? set.filter(t => t.done).length + ' of ' + set.length : '';
+}
+
+function addHabit(name) { s.habits.push({ id: Date.now().toString(36) + s.habits.length, name }); change(); }
+
+function drawHabits() {
+  const now = new Date(), box = $('habits'), done = (s.days[key(now)] || {}).habits || {};
+  $('habitsCount').textContent = s.habits.length ? s.habits.filter(h => done[h.id]).length + ' of ' + s.habits.length + ' today' : '';
+  box.textContent = '';
+  if (!s.habits.length) {
+    const ideas = el('div', 'ideas');
+    for (const n of ['Stretch', 'Eat vegetables', 'No phone in bed', 'Walk outside']) ideas.append(btn('', '+ ' + n, '', () => addHabit(n)));
+    box.append(el('p', 'empty', 'Tap an idea to start, or type your own.'), ideas);
+  }
+  for (const h of s.habits) {
+    const row = el('div', 'habit'), name = el('div', 'name'), dots = el('div', 'dots');
+    name.append(el('span', '', h.name), btn('del', '×', 'Delete habit: ' + h.name, () => {
+      if (confirm('Delete "' + h.name + '" and its streak?')) { s.habits.splice(s.habits.indexOf(h), 1); change(); }
+    }));
+    for (let i = -6; i <= 0; i++) {                    // the last 7 days, today on the right
+      const d = addDays(now, i), k = key(d), on = !!s.days[k]?.habits?.[h.id];
+      const dot = btn('dot', d.toLocaleDateString('en-GB', { weekday: 'narrow' }), h.name + ', ' + d.toLocaleDateString('en-GB', { weekday: 'long' }), () => {
+        ((s.days[k] ||= {}).habits ||= {})[h.id] = !on; change();
+      });
+      dot.setAttribute('aria-pressed', on);
+      dots.append(dot);
+    }
+    row.append(name, dots);
+    box.append(row);
+  }
+  // Streaks: the water goal, then each habit
+  $('streaks').replaceChildren(...[
+    ['8 glasses', v => v.water >= 8],
+    ...s.habits.map(h => [h.name, v => !!v.habits?.[h.id]])
+  ].map(([name, isDone]) => {
+    const { now, best } = streak(isDone), li = el('li');
+    li.append(el('span', 'badge' + (now ? ' on' : ''), now), el('span', '', name), el('small', '', 'Best ' + plural(best, 'day')));
+    return li;
+  }));
+}
+
+// The calendar grid. Each hour is 40 pixels tall, matching style.css.
+const HOUR = 40;
+let calStart = 6;                     // first hour shown; earlier if you have an earlier event
+const toMins = t => +t.slice(0, 2) * 60 + +t.slice(3);
+const toTime = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const dayName = k => toDate(k).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
+
+// Overlapping events share the width: gives each one a lane, and the number of lanes in its group
+function lanes(events) {
+  const out = []; let group = [], ends = [], groupEnd = 0;
+  const finish = () => { group.forEach(g => g.of = ends.length); group = []; ends = []; };
+  for (const e of events) {
+    const start = toMins(e.time), end = start + Math.max(e.mins || 60, 30);
+    if (group.length && start >= groupEnd) { finish(); groupEnd = 0; }
+    let lane = ends.findIndex(x => x <= start);
+    if (lane < 0) lane = ends.length;
+    ends[lane] = end; groupEnd = Math.max(groupEnd, end);
+    const g = { e, start, lane }; group.push(g); out.push(g);
+  }
+  finish();
+  return out;
+}
+
+function block(item) {
+  const type = isTodo(item) ? 'todo' : 'event';
+  const now = new Date(), clock = toTime(now.getHours() * 60 + now.getMinutes());
+  const past = type === 'event' && (item.date < key(now) || (item.date === key(now) && item.time && item.time < clock));
+  const label = (type === 'event' ? 'Event: ' : 'To-do: ') + item.text + ', ' + dayName(item.date) + (item.time ? ', ' + item.time : '');
+  const b = btn('block ' + type + (past ? ' past' : '') + (item.done ? ' done' : ''), '', label, e => {
+    e.stopPropagation();
+    if (!justDropped()) openSheet(type, item);
+  });
+  b.append(el('span', '', item.text));
+  b.onpointerdown = e => startDrag(e, item, b);
+  return b;
+}
+
+// Shrinks each event's text until it fits its box. If even the smallest size is too big, it ends in "…"
+function fitText() {
+  for (const b of $('calendar').querySelectorAll('.block')) {
+    const t = b.firstChild, pad = getComputedStyle(b);
+    const w = b.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
+    const h = b.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+    if (w <= 0) return;                // the Week tab isn't showing
+    const fits = () => Math.max(t.offsetWidth, t.scrollWidth) <= w + 1 && Math.max(t.offsetHeight, t.scrollHeight) <= h + 1;
+    let size = innerWidth < 760 ? 12 : 14;
+    t.style.fontSize = size + 'px';
+    while (size > 9 && !fits()) t.style.fontSize = (size -= .5) + 'px';
+    if (!fits()) {
+      t.className = 'cut';
+      t.style.webkitLineClamp = Math.max(1, Math.floor(h / (size * 1.15)));
+    }
+  }
+}
+addEventListener('resize', () => { if (!drag) drawCalendar(); });
+
+function drawCalendar() {
+  const dates = weekDates(weekOffset), keys = dates.map(key), now = new Date(), nowKey = key(now);
+  const times = [...s.events, ...s.todos].filter(e => e.time && keys.includes(e.date)).map(e => toMins(e.time));
+  calStart = Math.min(6, ...times.map(m => Math.floor(m / 60)));
+
+  $('calHead').replaceChildren(el('span'), ...dates.map(d => {
+    const h = el('span', key(d) === nowKey ? 'now' : '', d.toLocaleDateString('en-GB', { weekday: 'short' }));
+    h.append(el('b', '', d.getDate()));
+    return h;
+  }));
+  const column = k => { const c = el('div', 'col' + (k === nowKey ? ' now' : '')); c.dataset.date = k; return c; };
+  $('calAll').replaceChildren(el('small', '', 'All day'), ...keys.map(k => {
+    const c = column(k);
+    c.append(...itemsOn(k).filter(x => !x.time).map(block));
+    return c;
+  }));
+
+  const hours = el('div', 'hours');
+  for (let h = calStart; h < 24; h++) hours.append(el('span', '', String(h).padStart(2, '0')));
+  $('calGrid').replaceChildren(hours, ...keys.map(k => {
+    const c = column(k);
+    for (const { e, start, lane, of } of lanes(itemsOn(k).filter(x => x.time))) {
+      const b = block(e), top = (start / 60 - calStart) * HOUR;
+      if (of > 1) b.classList.add('shared');
+      b.style.top = top + 'px';
+      b.style.height = Math.max(Math.min((e.mins || 60) / 60 * HOUR, (24 - calStart) * HOUR - top), 18) - 2 + 'px';
+      b.style.left = lane / of * 100 + '%';
+      b.style.width = 'calc(' + 100 / of + '% - 1px)';
+      c.append(b);
+    }
+    const line = (now.getHours() + now.getMinutes() / 60 - calStart) * HOUR;
+    if (k === nowKey && line >= 0) { const l = el('i'); l.id = 'nowLine'; l.style.top = line + 'px'; c.append(l); }
+    return c;
+  }));
+  fitText();
+}
+
+let weekOffset = 0;                   // which week the Week tab is showing
+function drawWeek() {
+  const nowKey = key(new Date());
+  $('thisWeek').textContent = weekOffset ? 'Back to this week' : 'This week';
+  $('days').replaceChildren(...weekDates(weekOffset).map(d => {
+    const k = key(d), v = s.days[k] || {}, bits = [], items = dayItems(k);
+    if (v.gym) bits.push('Gym');
+    if (v.km > 0) bits.push(v.km + ' km run');
+    if (v.sleep) bits.push(v.sleep + ' h sleep');
+    if (v.water) bits.push(v.water + (v.water === 1 ? ' glass' : ' glasses'));
+    const li = el('li', k === nowKey ? 'now' : ''), body = el('div', 'body');
+    if (bits.length || !items.length) body.append(el('div', 'log', bits.join(', ') || '–'));
+    if (items.length) { const ul = el('ul'); ul.append(...items); body.append(ul); }
+    const label = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    li.append(el('b', '', d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })), body, btn('del', '+', 'Add to ' + label, () => openSheet('event', null, k)));
+    return li;
+  }));
+}
+
+// ---- Fitness counters, worked out from what's logged each day ----
+let fitDay = null;                    // the day being edited on Fitness. null means today
+const fitKey = () => fitDay || key(new Date());
+function totals(isIn) {
+  const t = { km: 0, gym: 0 };
+  for (const [k, v] of Object.entries(s.days)) if (isIn(k)) { t.km += +v.km || 0; if (v.gym) t.gym++; }
+  return t;
+}
+function setFitDay(k) {
+  document.activeElement?.blur();     // save a half-typed distance to the day it belongs to
+  fitDay = !k || k >= key(new Date()) ? null : k;
+  render();
+}
+function drawFitness() {
+  const now = new Date(), nowKey = key(now), k = fitKey(), v = s.days[k] || {}, week = weekDates().map(key);
+  for (const [name, isIn] of [['Week', x => week.includes(x)], ['Month', x => x.startsWith(month())], ['Year', x => x.startsWith('2027')]]) {
+    const t = totals(isIn);
+    $('km' + name).textContent = t.km.toFixed(1);
+    $('gym' + name).textContent = t.gym;
+  }
+  $('totalsNote').textContent = nowKey < '2027' ? 'The 2027 count starts on 1 January.' : '';
+  $('totalsNote').hidden = nowKey >= '2027';
+
+  const isToday = k === nowKey, d = toDate(k);
+  const when = isToday ? 'today' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  $('gymLabel').textContent = 'Gym ' + when;
+  $('kmLabel').textContent = 'Run ' + when;
+  $('gym').setAttribute('aria-pressed', !!v.gym);
+  $('gymNote').textContent = v.gym ? 'Done' : isToday ? 'Tap when done' : 'Tap if you went';
+  if (document.activeElement !== $('km')) $('km').value = v.km ?? '';
+  $('fitDate').max = nowKey;
+  if (document.activeElement !== $('fitDate')) $('fitDate').value = k;
+  $('nextDay').disabled = isToday;
+  $('fitDayNote').className = isToday ? '' : 'past-day';
+  $('fitDayNote').textContent = isToday ? 'Pick another day to fill in or fix it below.' : 'You are changing ' + d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + '.';
+
+  const shown = Array.from({ length: 7 }, (_, i) => addDays(d, i - (d.getDay() + 6) % 7));   // the week around the chosen day
+  $('week').replaceChildren(...shown.map((x, i) => {
+    const xk = key(x), xv = s.days[xk] || {}, active = xv.gym || xv.km > 0;
+    const b = btn(active ? 'd' : '', 'MTWTFSS'[i], x.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (active ? ', active' : ''), () => setFitDay(xk));
+    b.setAttribute('aria-pressed', xk === k);
+    b.disabled = xk > nowKey;
+    return b;
+  }));
+}
+
+// ---- Charts ----
+// Draws columns you can tap. Each item is { label, name, values, text }. A missing value leaves a gap.
+const picked = {};                    // which column is selected in each chart
+let seenCharts = '';
+function chart(id, items, { classes = [''], every = 1, empty }) {
+  const box = $(id), max = Math.max(0, ...items.flatMap(x => x.values.map(v => v || 0)));
+  if (!max) { box.replaceChildren(el('p', 'empty', empty)); return; }
+  // Round the top of the scale up to a tidy number
+  const pow = 10 ** Math.floor(Math.log10(max)), top = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].find(n => n * pow >= max) * pow;
+  const chosen = items[picked[id] ?? items.length - 1];
+  const read = el('div', 'readout', chosen.text + ' ');
+  read.append(el('small', '', chosen.name));
+  const plot = el('div', 'plot'), bars = el('div', 'bars'), axis = el('div', 'xaxis');
+  for (const f of [0, .5, 1]) {
+    const line = el('div', 'line'), n = top * f;
+    line.style.bottom = f * 100 + '%';
+    line.append(el('span', '', n >= 10000 ? n / 1000 + 'k' : n.toLocaleString('en-GB')));
+    plot.append(line);
+  }
+  items.forEach((x, i) => {
+    const b = btn('', '', x.name + ': ' + x.text, () => { picked[id] = i; render(); });
+    b.setAttribute('aria-pressed', x === chosen);
+    b.onpointerenter = e => { if (e.pointerType === 'mouse') { read.firstChild.data = x.text + ' '; read.lastChild.textContent = x.name; } };
+    b.onpointerleave = () => { read.firstChild.data = chosen.text + ' '; read.lastChild.textContent = chosen.name; };
+    x.values.forEach((v, n) => { const bar = el('i', classes[n]); bar.style.height = (v > 0 ? Math.max(v / top * 100, 1.5) : 0) + '%'; b.append(bar); });
+    bars.append(b);
+    axis.append(el('span', '', (items.length - 1 - i) % every ? '' : x.label));
+  });
+  if (seenCharts !== tab) bars.classList.add('grow-in');   // only animate when you open the tab
+  plot.append(bars);
+  box.replaceChildren(read, plot, axis);
+  if (classes.length > 1) {
+    const legend = el('div', 'legend');
+    for (const c of classes) { const l = el('span', '', c === 'in' ? 'Money in' : 'Money out'); l.style.setProperty('--c', 'var(--money-' + c + ')'); legend.append(l); }
+    box.append(legend);
+  }
+}
+
+function drawCharts() {
+  const now = new Date(), fmt = (d, o) => d.toLocaleDateString('en-GB', o);
+  chart('runChart', [-7, -6, -5, -4, -3, -2, -1, 0].map(o => {
+    const w = weekDates(o), km = w.reduce((n, d) => n + (+s.days[key(d)]?.km || 0), 0);
+    return { label: fmt(w[0], { day: 'numeric', month: 'numeric' }), name: o ? 'week of ' + fmt(w[0], { day: 'numeric', month: 'short' }) : 'this week', values: [km], text: km.toFixed(1) + ' km' };
+  }), { every: 2, empty: 'Log a run above and your weekly distance will appear here.' });
+
+  const days = Array.from({ length: 14 }, (_, i) => addDays(now, i - 13));
+  const daily = (field, text) => days.map(d => {
+    const v = +s.days[key(d)]?.[field] || 0;
+    return { label: fmt(d, { day: 'numeric' }), name: key(d) === key(now) ? 'today' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }), values: [v], text: v ? text(v) : 'No entry' };
+  });
+  chart('stepsChart', daily('steps', v => v.toLocaleString('en-GB') + ' steps'), { every: 2, empty: 'Enter your steps on Today to see them here.' });
+  chart('sleepChart', daily('sleep', v => v + ' h'), { every: 2, empty: 'Enter your sleep on Today to see it here.' });
+
+  chart('moneyChart', [-5, -4, -3, -2, -1, 0].map(o => {
+    const d = new Date(now.getFullYear(), now.getMonth() + o, 1), m = s.money[key(d).slice(0, 7)] || {}, a = +m.in || 0, b = +m.out || 0;
+    return { label: fmt(d, { month: 'short' }), name: fmt(d, { month: 'long' }), values: [a, b], text: a.toFixed(2) + ' in, ' + b.toFixed(2) + ' out' };
+  }), { classes: ['in', 'out'], empty: 'Enter money in or out above to start the chart.' });
+  seenCharts = tab;
+}
+
+// ---- Life-balance radar: a score out of 10 for each area, one set per month ----
+const AREAS = ['Health', 'Fitness', 'Money', 'Work', 'Relationships', 'Fun', 'Growth', 'Rest'];
+function drawRadar() {
+  const now = new Date(), cur = s.balance[month()] || {}, prev = s.balance[key(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7)] || {};
+  const at = (i, r) => { const a = i / AREAS.length * 2 * Math.PI - Math.PI / 2; return [180 + Math.cos(a) * r, 150 + Math.sin(a) * r]; };
+  const svg = (tag, attrs, parent = $('radar')) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.append(e); return e; };
+  const shape = scores => AREAS.map((a, i) => at(i, scores[a] * 10.5).join()).join(' ');
+  const full = scores => AREAS.every(a => scores[a]);
+  $('radar').textContent = '';
+  for (const n of [2, 4, 6, 8, 10]) svg('polygon', { class: 'ring', points: AREAS.map((a, i) => at(i, n * 10.5).join()).join(' ') });
+  AREAS.forEach((a, i) => { const [x, y] = at(i, 105); svg('line', { class: 'ring', x1: 180, y1: 150, x2: x, y2: y }); });
+  if (full(prev)) svg('polygon', { class: 'before', points: shape(prev) });
+  if (full(cur)) svg('polygon', { class: 'now', points: shape(cur) });
+  AREAS.forEach((a, i) => {
+    if (cur[a]) { const [cx, cy] = at(i, cur[a] * 10.5); svg('circle', { class: 'dot', cx, cy, r: 5 }); }
+    const [x, y] = at(i, 119), t = svg('text', { x, y: y + 4, 'text-anchor': Math.abs(x - 180) < 5 ? 'middle' : x < 180 ? 'end' : 'start' });
+    t.textContent = a + ' ';
+    svg('tspan', {}, t).textContent = cur[a] || '–';
+  });
+  const done = AREAS.filter(a => cur[a]), low = Math.min(...done.map(a => cur[a]));
+  $('radar').setAttribute('aria-label', 'Life balance: ' + AREAS.map(a => a + ' ' + (cur[a] || 'not scored')).join(', '));
+  $('balanceMonth').textContent = now.toLocaleDateString('en-GB', { month: 'long' });
+  $('balanceLegend').hidden = !full(prev);
+  $('balanceNote').textContent = !done.length ? 'Slide each area to a score out of 10. You get a fresh set each month.'
+    : done.length < AREAS.length ? done.length + ' of ' + AREAS.length + ' scored. Score them all to join up the shape.'
+    : 'Average ' + (done.reduce((n, a) => n + cur[a], 0) / done.length).toFixed(1) + '. Could use some care: ' + done.filter(a => cur[a] === low).slice(0, 3).join(', ') + '.';
+
+  if (!$('scores').children.length) for (const a of AREAS) {       // build the sliders once
+    const label = el('label', '', a), input = el('input');
+    Object.assign(input, { type: 'range', min: 0, max: 10, step: 1 });
+    input.oninput = () => { const b = s.balance[month()] ||= {}; if (+input.value) b[a] = +input.value; else delete b[a]; drawRadar(); };
+    input.onchange = save;
+    label.append(input, el('output'));
+    $('scores').append(label);
+  }
+  [...$('scores').children].forEach((label, i) => {
+    const v = cur[AREAS[i]] || 0, [input, out] = label.children;
+    input.value = v; input.style.setProperty('--fill', v * 10 + '%'); out.textContent = v || '–';
+  });
+}
+
+// ---- Colours ----
+const THEMES = { Green: [150, 1], Teal: [180, 1], Blue: [212, 1], Purple: [268, .9], Pink: [328, .85], Red: [2, .8], Amber: [32, .85], Grey: [150, .08] };
+function applyTheme() {
+  const [h, sat] = THEMES[s.theme.name] || THEMES.Green, css = document.documentElement.style;
+  css.setProperty('--bh', h); css.setProperty('--bsat', sat);
+  css.setProperty('--h', s.theme.tint ? h : 150); css.setProperty('--sat', s.theme.tint ? sat : 1);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
+  $('tint').checked = s.theme.tint;
+  for (const b of $('swatches').children) b.setAttribute('aria-pressed', b.dataset.name === s.theme.name);
+}
+for (const [name, [h, sat]] of Object.entries(THEMES)) {
+  const b = btn('', '', '', () => { s.theme.name = name; applyTheme(); save(); }), dot = el('i');
+  b.dataset.name = name;
+  dot.style.setProperty('--sw', h); dot.style.setProperty('--ss', sat * 70 + '%');
+  b.append(dot, name);
+  $('swatches').append(b);
+}
+
+function drawGoals() {
+  $('goalsCount').textContent = s.goals.length ? s.goals.filter(t => t.done).length + ' of ' + s.goals.length : '';
+  $('goals').replaceChildren(...(s.goals.length ? s.goals.map((t, i) => {
+    const li = el('li', t.done ? 'done' : '');
+    li.append(checkBtn(t), el('span', 'text', t.text), btn('del', '×', 'Delete: ' + t.text, () => { s.goals.splice(i, 1); change(); }));
+    return li;
+  }) : [el('li', 'empty', 'What do you want from 2027?')]));
+}
+
+function render() {
+  const now = new Date(), t = s.days[key(now)] || {}, m = s.money[month()] || {}, water = t.water || 0;
+
+  // Today
+  $('water').textContent = water;
+  $('fill').style.height = Math.min(water / 8, 1) * 100 + '%';
+  // Don't overwrite a box while you're typing in it
+  for (const f of ['sleep', 'steps']) if (document.activeElement !== $(f)) $(f).value = t[f] ?? '';
+  for (const f of ['in', 'out']) if (document.activeElement !== $(f)) $(f).value = m[f] ?? '';
+
+  // Fitness, always for the current week
+  let gym = 0, km = 0; const sleep = [], steps = [];
+  for (const d of weekDates()) {
+    const v = s.days[key(d)] || {};
+    if (v.gym) gym++;
+    km += +v.km || 0;
+    if (v.sleep) sleep.push(+v.sleep);
+    if (v.steps) steps.push(+v.steps);
+  }
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  $('sleepAvg').textContent = sleep.length ? 'Week average ' + avg(sleep).toFixed(1) + ' h' : 'From your watch';
+  $('stepsAvg').textContent = steps.length ? 'Week average ' + Math.round(avg(steps)).toLocaleString('en-GB') : 'From your watch';
+
+  // Money
+  const net = o => (+o.in || 0) - (+o.out || 0), year = String(now.getFullYear());
+  const total = Object.entries(s.money).filter(([k]) => k.startsWith(year)).reduce((a, [, v]) => a + net(v), 0);
+  $('profit').textContent = net(m).toFixed(2);
+  $('year').textContent = 'Total for ' + year + ': ' + total.toFixed(2);
+
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawGoals(); drawFitness(); drawCharts(); drawRadar(); drawBackup();
+
+  // The headline changes with each tab
+  const hour = now.getHours(), w = weekDates(weekOffset);
+  const short = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const dayMs = 864e5, utc = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const toGo = Math.round((Date.UTC(2027, 0, 1) - utc(now)) / dayMs);
+  const left = Math.round((Date.UTC(2027, 11, 31) - utc(now)) / dayMs);
+  const heads = {
+    today: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', plural(eventsOn(key(now)).length, 'event') + ', ' + plural(todaysTodos().filter(t => !t.done).length, 'to-do') + ' left today.'],
+    week: [short(w[0]) + ' to ' + short(w[6]) + '.', plural(w.reduce((n, d) => n + eventsOn(key(d)).length, 0), 'event') + ', ' + plural(w.reduce((n, d) => n + todosOn(key(d)).length, 0), 'to-do') + '.'],
+    fitness: [plural(gym, 'gym session') + '.', km.toFixed(1) + ' km run this week.'],
+    money: [now.toLocaleDateString('en-GB', { month: 'long' }) + '.', net(m) === 0 ? 'Even so far.' : (net(m) > 0 ? 'Up ' : 'Down ') + Math.abs(net(m)).toFixed(2) + ' so far.'],
+    2027: [toGo > 0 ? plural(toGo, 'day') + ' until 2027.' : left >= 0 ? plural(left, 'day') + ' left in 2027.' : '2027 is complete.',
+      s.goals.length ? s.goals.filter(g => g.done).length + ' of ' + plural(s.goals.length, 'goal') + ' done.' : 'Set your first goal.']
+  };
+  $('date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  [$('head1').textContent, $('head2').textContent] = heads[tab];
+}
+
+// ---------- 3. TABS ----------
+const TABS = ['today', 'week', 'fitness', 'money', '2027'];
+const fromUrl = () => TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+let tab = fromUrl();
+
+function showTab(name) {
+  document.activeElement?.blur();    // finish any half-typed number so it gets saved
+  tab = name;
+  fitDay = null;                     // Fitness always opens on today
+  for (const n of TABS) $('view-' + n).hidden = n !== name;
+  for (const b of $('tabs').querySelectorAll('button'))
+    b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  $('pill').style.transform = 'translateX(' + TABS.indexOf(name) * 100 + '%)';
+  history.replaceState(null, '', '#' + name);
+  scrollTo(0, 0);
+  render();
+}
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); };
+addEventListener('hashchange', () => showTab(fromUrl()));
+
+// ---------- 4. TAP ANIMATION ----------
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const release = () => document.querySelectorAll('.press').forEach(t => t.classList.remove('press'));
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#calendar, input[type=range]')) e.target.closest('.tile')?.classList.add('press'); });
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, release);
+// Capture phase (true): runs before a button redraws its list and disappears
+document.addEventListener('click', e => {
+  const tile = e.target.closest('.tile');
+  if (!tile || e.target.closest('#calendar, .scores') || calm.matches || !e.detail) return;   // e.detail is 0 for keyboard "clicks"
+  const box = tile.getBoundingClientRect(), r = el('span', 'ripple');
+  r.style.left = e.clientX - box.left + 'px';
+  r.style.top = e.clientY - box.top + 'px';
+  tile.append(r);
+  r.animate([{ transform: 'scale(.4)', opacity: 1 }, { transform: 'scale(16)', opacity: 0 }], { duration: 650, easing: 'ease-out' })
+    .onfinish = () => r.remove();
+  tile.animate([{ transform: 'scale(.97)' }, { transform: 'scale(1.025)' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+}, true);
+
+// ---------- 5. BUTTONS AND BOXES ----------
+$('wp').onclick = () => { today().water = (today().water || 0) + 1; change(); };
+$('wm').onclick = () => { today().water = Math.max((today().water || 0) - 1, 0); change(); };
+// Gym and distance go to the day chosen on Fitness, which is today unless you pick another
+const fitEntry = () => s.days[fitKey()] ||= {};
+$('gym').onclick = () => { fitEntry().gym = !fitEntry().gym; change(); };
+$('km').onchange = e => { fitEntry().km = e.target.value; change(); };
+$('fitDate').onchange = e => setFitDay(e.target.value);
+$('prevDay').onclick = () => setFitDay(key(addDays(toDate(fitKey()), -1)));
+$('nextDay').onclick = () => setFitDay(key(addDays(toDate(fitKey()), 1)));
+for (const f of ['sleep', 'steps']) $(f).onchange = e => { today()[f] = e.target.value; change(); };
+for (const f of ['in', 'out']) $(f).onchange = e => { (s.money[month()] ||= {})[f] = e.target.value; change(); };
+document.querySelectorAll('form[data-l]').forEach(f => f.onsubmit = e => {
+  e.preventDefault();
+  const i = f.querySelector('input'), text = i.value.trim();
+  if (!text) return;
+  s[f.dataset.l].push({ text });
+  i.value = '';
+  change();
+});
+
+$('habitForm').onsubmit = e => {
+  e.preventDefault();
+  const i = e.target.querySelector('input'), name = i.value.trim();
+  if (name) { i.value = ''; addHabit(name); }
+};
+$('prevWeek').onclick = () => { weekOffset--; render(); };
+$('nextWeek').onclick = () => { weekOffset++; render(); };
+$('thisWeek').onclick = () => { weekOffset = 0; render(); };
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = () =>
+  openSheet('event', null, key(addDays(new Date(), b.dataset.add === 'tomorrow' ? 1 : 0))));
+
+$('colours').onclick = () => $('colourSheet').showModal();
+$('colourDone').onclick = () => $('colourSheet').close();
+$('tint').onchange = e => { s.theme.tint = e.target.checked; applyTheme(); save(); };
+
+// The pop-up. "editing" is the item being changed, or null when adding a new one.
+let editing = null;
+const kind = () => $('itemForm').elements.kind.value;
+function showKind() {
+  const event = kind() === 'event';
+  $('itemDate').required = event;
+  $('itemHint').textContent = event ? 'Leave the time empty for an all-day event.' : 'Date and time are optional. With no date, it stays on Today.';
+}
+function openSheet(type, item, date, time) {
+  editing = item;
+  $('itemForm').elements.kind.value = type;
+  
+  $('itemDelete').hidden = !item;
+  $('sheetTitle').textContent = item ? (type === 'event' ? 'Edit event' : 'Edit to-do') : 'Add to your planner';
+  $('itemText').value = item ? item.text : '';
+  $('itemDate').value = item ? item.date || '' : date;
+  $('itemTime').value = item?.time || time || '';
+  $('itemMins').value = item?.mins || 60;
+  showKind();
+  $('sheet').showModal();
+}
+$('kinds').onchange = showKind;
+$('itemCancel').onclick = () => $('sheet').close();
+for (const d of document.querySelectorAll('dialog')) d.onclick = e => {   // tapping outside closes it
+  const b = d.getBoundingClientRect();
+  if (e.target === d && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close();
+};
+$('itemDelete').onclick = () => {
+  const items = isTodo(editing) ? s.todos : s.events;
+  items.splice(items.indexOf(editing), 1);
+  $('sheet').close();
+  change();
+};
+$('itemForm').onsubmit = e => {
+  e.preventDefault();
+  const text = $('itemText').value.trim(), event = kind() === 'event';
+  if (!text) return;
+  const item = editing || {};
+  item.text = text;
+  item.time = $('itemTime').value;
+  item.mins = +$('itemMins').value;
+  item.date = $('itemDate').value || (item.time ? key(new Date()) : '');   // a time with no date means today
+  const list = event ? s.events : s.todos, other = event ? s.todos : s.events;
+  if (other.includes(item)) other.splice(other.indexOf(item), 1);          // switched between event and to-do
+  if (!list.includes(item)) list.push(item);
+  if (event) delete item.done;
+  $('sheet').close();
+  change();
+};
+
+// ---- Backup: a private file only you hold ----
+function drawBackup() {
+  $('backupNote').textContent = (s.lastBackup ? 'Last saved ' + toDate(s.lastBackup).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) + '.' : 'No backup yet.')
+    + ' Your entries live only on this device, so save a copy now and then.';
+}
+$('backup').onclick = async () => {
+  const day = key(new Date()), name = 'planner-backup-' + day + '.json';
+  const file = new File([JSON.stringify({ planner: 1, saved: day, data: { ...s, lastBackup: day } })], name, { type: 'application/json' });
+  try {
+    // The installed iPhone app can't download files, so it opens the share menu ("Save to Files")
+    if (navigator.standalone && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else {
+      const a = el('a'), url = URL.createObjectURL(file);
+      a.href = url; a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('Couldn’t save the backup.');   // AbortError: you closed the share menu
+    return;
+  }
+  s.lastBackup = day;
+  change();
+};
+$('restore').onclick = () => $('restoreFile').click();
+// Only accept a file with the right shape, so a wrong file can't break the planner
+function readBackup(text) {
+  const d = JSON.parse(text)?.data, obj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const day = x => x === undefined || x === '' || /^\d{4}-\d\d-\d\d$/.test(x), time = x => x === undefined || x === '' || /^\d\d:\d\d$/.test(x);
+  const good = obj(d) && obj(d.days) && obj(d.money) && [d.days, d.money, d.balance || {}].every(g => obj(g) && Object.values(g).every(obj))
+    && [d.todos, d.goals, d.events, d.habits].every(l => Array.isArray(l) && l.every(obj))
+    && [...d.todos, ...d.goals, ...d.events].every(x => typeof x.text === 'string' && day(x.date) && time(x.time))
+    && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
+  if (!good) throw new Error('Not a planner backup');
+  return { ...blank(), ...d, theme: { ...blank().theme, ...(obj(d.theme) ? d.theme : {}) } };
+}
+$('restoreFile').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  let data;
+  try { data = readBackup(await file.text()); } catch (err) { toast('That isn’t a planner backup. Nothing was changed.'); }
+  e.target.value = '';
+  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ' and ' + plural(data.todos.length, 'to-do') + '.')) return;
+  const before = s;
+  const use = d => { s = d; applyTheme(); change(); };
+  use(data);
+  toast('Backup restored', () => use(before));
+};
+
+// ---------- 6. DRAGGING IN THE CALENDAR ----------
+// Touch: hold for a moment to pick up, so a normal swipe still scrolls. Mouse: just drag.
+let drag = null, droppedAt = 0;
+const justDropped = () => Date.now() - droppedAt < 400;   // stops a drop also counting as a tap
+
+function startDrag(e, item, node) {
+  if (drag || e.button > 0 || !e.isPrimary) return;
+  drag = { item, node, id: e.pointerId, touch: e.pointerType !== 'mouse', live: false,
+    x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, scroll0: scrollY, grab: e.clientY - node.getBoundingClientRect().top };
+  if (drag.touch) drag.timer = setTimeout(lift, 350);
+}
+function lift() {
+  drag.live = true;
+  drag.node.classList.add('lift');
+  $('dragTip').hidden = false;
+  navigator.vibrate?.(15);
+  autoScroll();
+}
+function dropSpot() {                 // which day and time is the event over?
+  const cols = [...$('calGrid').querySelectorAll('.col')], grid = $('calGrid').getBoundingClientRect();
+  const col = cols.find(c => drag.x < c.getBoundingClientRect().right) || cols[6], date = col.dataset.date;
+  if (drag.y < grid.top) return { date, time: '' };
+  const mins = calStart * 60 + Math.round((drag.y - drag.grab - grid.top) / HOUR * 4) * 15;   // 15-minute steps
+  return { date, time: toTime(Math.max(calStart * 60, Math.min(mins, 23 * 60 + 45))) };
+}
+const spotText = p => dayName(p.date) + ', ' + (p.time || 'all day');
+function moveDrag() {
+  const spot = dropSpot(), tip = $('dragTip');
+  drag.node.style.transform = 'translate(' + (drag.x - drag.x0) + 'px,' + (drag.y - drag.y0 + scrollY - drag.scroll0) + 'px)';
+  tip.textContent = spotText(spot);
+  tip.style.left = Math.max(70, Math.min(drag.x, innerWidth - 70)) + 'px';
+  tip.style.top = Math.max(40, drag.y - drag.grab - 14) + 'px';
+  document.querySelectorAll('#calendar .col').forEach(c => c.classList.toggle('target', c.dataset.date === spot.date));
+}
+function autoScroll() {               // scrolls the page when you drag near the top or bottom
+  if (!drag?.live) return;
+  if (drag.y < 80) scrollBy(0, -7);
+  if (drag.y > innerHeight - 120) scrollBy(0, 7);
+  moveDrag();
+  requestAnimationFrame(autoScroll);
+}
+function endDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  drag.node.classList.remove('lift');
+  drag.node.style.transform = '';
+  $('dragTip').hidden = true;
+  document.querySelectorAll('.col.target').forEach(c => c.classList.remove('target'));
+  drag = null;
+}
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.live) return moveDrag();
+  if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < (drag.touch ? 8 : 5)) return;
+  drag.touch ? endDrag() : lift();    // a finger that moves early is scrolling
+});
+document.addEventListener('pointerup', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { live, item } = drag, spot = live && dropSpot();
+  endDrag();
+  if (!live) return;
+  droppedAt = Date.now();
+  const before = { date: item.date, time: item.time };
+  if (spot.date === before.date && spot.time === (before.time || '')) return;
+  Object.assign(item, spot);
+  change();
+  toast('Moved to ' + spotText(spot), () => { Object.assign(item, before); change(); });
+});
+document.addEventListener('pointercancel', e => { if (e.pointerId === drag?.id) endDrag(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') endDrag(); });
+// Once an event is picked up, stop the page scrolling under your finger
+$('calendar').addEventListener('touchmove', e => { if (drag?.live && e.cancelable) e.preventDefault(); }, { passive: false });
+$('calendar').oncontextmenu = e => { if (e.target.closest('.block')) e.preventDefault(); };
+
+// Tapping an empty space adds an event there
+$('calGrid').onclick = e => {
+  const col = e.target.closest('.col');
+  if (!col || justDropped()) return;
+  const half = Math.floor((e.clientY - col.getBoundingClientRect().top) / HOUR * 2) * 30;
+  openSheet('event', null, col.dataset.date, toTime(calStart * 60 + half));
+};
+$('calAll').onclick = e => {
+  const col = e.target.closest('.col');
+  if (col && !justDropped()) openSheet('event', null, col.dataset.date);
+};
+
+let toastTimer;
+function toast(text, undo) {
+  $('toastText').textContent = text;
+  $('undo').hidden = !undo;
+  $('undo').onclick = () => { $('toast').hidden = true; undo(); };
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 6000);
+}
+
+// ---------- 7. START ----------
+(async () => {
+  let local = null;
+  try { local = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  let note = 'Saved on this device only';
+  try {
+    const db = await window.claude?.use('db'), user = await window.claude?.use('user');
+    if (db && user) {
+      const r = db.doc('data/users/' + await user.id() + '/planner'), snap = await r.get();
+      if (snap.exists) { s = { ...s, ...JSON.parse(JSON.stringify(snap.data())) }; ref = r; }
+      else { if (local) s = { ...s, ...local }; if (!snap.metadata?.fromCache) ref = r; }
+      if (ref) note = 'Synced to your account';
+    } else if (local) s = { ...s, ...local };
+  } catch (e) {
+    if (local) s = { ...s, ...local };
+    note = 'Couldn’t load synced data. Changes stay on this device.';
+  }
+  $('status').textContent = note;
+  document.body.classList.remove('wait');
+  applyTheme();
+  showTab(tab);
+})();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !document.body.classList.contains('wait')) render();
+});
+
+// ---------- 8. WORK OFFLINE ----------
+// Browsers only allow this on secure (https) addresses, so it does nothing on the Wi-Fi test address
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+navigator.storage?.persist?.().catch(() => {});       // ask the browser not to clear your entries

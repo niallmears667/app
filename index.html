@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04140d">
+<title>My 2027 planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<!-- iPhone: icon, name and full-screen mode when added to the Home Screen -->
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Planner">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="wait">
+
+<header>
+  <p id="date"></p>
+  <button id="colours" aria-label="Change colours"><svg viewBox="0 0 24 24"><path d="M12 3c-5 0-9 3.8-9 8.7 0 5 4 9.3 9 9.3 1.5 0 2-1 1.7-2.2-.4-1.6.4-2.8 2.1-2.8H18c2 0 3-1.6 3-3.7C21 6.5 17 3 12 3z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01M17 11.500h.01" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+  <h1><span id="head1">My 2027 planner</span> <span id="head2" class="dim"></span></h1>
+</header>
+
+<main>
+
+  <!-- TODAY -->
+  <div class="view" id="view-today">
+    <section class="tile deep full">
+      <h2>Today <button class="add" data-add="today">+ Event</button></h2>
+      <ul id="agenda"></ul>
+      <h3>To-dos <span id="todosCount"></span></h3>
+      <ul id="todos"></ul>
+      <form data-l="todos"><input placeholder="Add a to-do for today" aria-label="New to-do" enterkeyhint="done"><button class="primary">Add</button></form>
+    </section>
+    <section class="tile full">
+      <h2>Next 7 days <button class="add" data-add="tomorrow">+ Add</button></h2>
+      <div id="upcoming"></div>
+    </section>
+    <section class="tile deep tall">
+      <h2>Water</h2>
+      <div class="big"><span id="water">0</span><small> of 8 glasses</small></div>
+      <div class="glass"><i id="fill"></i></div>
+      <div class="row">
+        <button id="wm" aria-label="Remove a glass">−</button>
+        <button id="wp" class="primary grow" aria-label="Add a glass">+ Glass</button>
+      </div>
+    </section>
+    <section class="tile">
+      <h2><label for="sleep">Sleep</label></h2>
+      <div class="field"><input id="sleep" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"><small>hours</small></div>
+      <p id="sleepAvg"></p>
+    </section>
+    <section class="tile">
+      <h2><label for="steps">Steps</label></h2>
+      <div class="field"><input id="steps" type="number" min="0" inputmode="numeric" placeholder="0"></div>
+      <p id="stepsAvg"></p>
+    </section>
+    <section class="tile lit full">
+      <h2>Top 3 today <span id="topCount"></span></h2>
+      <ol id="top"></ol>
+    </section>
+    <section class="tile deep full">
+      <h2>Habits <span id="habitsCount"></span></h2>
+      <div id="habits"></div>
+      <form id="habitForm"><input placeholder="Add a habit" aria-label="New habit" enterkeyhint="done"><button class="primary">Add</button></form>
+    </section>
+    <section class="tile full">
+      <h2>Streaks</h2>
+      <ul id="streaks"></ul>
+    </section>
+  </div>
+
+  <!-- WEEK -->
+  <div class="view" id="view-week" hidden>
+    <section class="tile deep full" id="calendar">
+      <div class="weeknav"><button id="prevWeek" aria-label="Previous week">‹</button><button id="thisWeek">This week</button><button id="nextWeek" aria-label="Next week">›</button></div>
+      <div class="calrow" id="calHead"></div>
+      <div class="calrow" id="calAll"></div>
+      <div class="calrow" id="calGrid"></div>
+      <p>Tap a space to add. Hold an event, then drag it.</p>
+    </section>
+    <section class="tile full">
+      <h2>Day by day</h2>
+      <ol id="days"></ol>
+    </section>
+  </div>
+
+  <!-- FITNESS -->
+  <div class="view" id="view-fitness" hidden>
+    <section class="tile lit full">
+      <table id="totals">
+        <thead><tr><td></td><th scope="col">This week</th><th scope="col">This month</th><th scope="col">2027</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Km run</th><td id="kmWeek"></td><td id="kmMonth"></td><td id="kmYear"></td></tr>
+          <tr><th scope="row">Gym visits</th><td id="gymWeek"></td><td id="gymMonth"></td><td id="gymYear"></td></tr>
+        </tbody>
+      </table>
+      <p id="totalsNote"></p>
+    </section>
+    <section class="tile deep full" id="dayTile">
+      <h2><label for="fitDate">Day to add or correct</label></h2>
+      <div class="weeknav"><button id="prevDay" aria-label="Day before">‹</button><input id="fitDate" type="date"><button id="nextDay" aria-label="Day after">›</button></div>
+      <div class="week" id="week"></div>
+      <p id="fitDayNote"></p>
+    </section>
+    <button class="tile toggle" id="gym" aria-pressed="false">
+      <span class="h2" id="gymLabel">Gym today</span>
+      <span class="tick" aria-hidden="true"></span>
+      <span class="note" id="gymNote"></span>
+    </button>
+    <section class="tile">
+      <h2><label for="km" id="kmLabel">Run today</label></h2>
+      <div class="field"><input id="km" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0"><small>km</small></div>
+    </section>
+    <section class="tile deep full" id="runChartTile">
+      <h2>Running, last 8 weeks</h2>
+      <div id="runChart"></div>
+    </section>
+    <section class="tile deep full" id="stepsChartTile">
+      <h2>Steps, last 14 days</h2>
+      <div id="stepsChart"></div>
+    </section>
+    <section class="tile deep full" id="sleepChartTile">
+      <h2>Sleep, last 14 days</h2>
+      <div id="sleepChart"></div>
+    </section>
+  </div>
+
+  <!-- MONEY -->
+  <div class="view" id="view-money" hidden>
+    <section class="tile lit wide">
+      <h2>Profit this month</h2>
+      <div class="big" id="profit"></div>
+      <p id="year"></p>
+    </section>
+    <section class="tile">
+      <h2><label for="in">Money in</label></h2>
+      <div class="field"><input id="in" type="number" step="0.01" inputmode="decimal" placeholder="0"></div>
+    </section>
+    <section class="tile deep">
+      <h2><label for="out">Money out</label></h2>
+      <div class="field"><input id="out" type="number" step="0.01" inputmode="decimal" placeholder="0"></div>
+    </section>
+    <section class="tile deep full" id="moneyChartTile">
+      <h2>Money in and out, last 6 months</h2>
+      <div id="moneyChart"></div>
+    </section>
+  </div>
+
+  <!-- 2027 -->
+  <div class="view" id="view-2027" hidden>
+    <section class="tile deep full">
+      <h2>Life balance <span id="balanceMonth"></span></h2>
+      <svg id="radar" viewBox="0 0 360 300" role="img"></svg>
+      <div class="legend" id="balanceLegend"><span style="--c:var(--glow)">This month</span><span class="dash">Last month</span></div>
+      <p id="balanceNote"></p>
+      <div class="scores" id="scores"></div>
+    </section>
+    <section class="tile deep wide">
+      <h2>2027 goals <span id="goalsCount"></span></h2>
+      <ul id="goals"></ul>
+      <form data-l="goals"><input placeholder="Add a goal" aria-label="New goal" enterkeyhint="done"><button class="primary">Add</button></form>
+    </section>
+    <section class="tile full">
+      <h2>Backup</h2>
+      <p id="backupNote"></p>
+      <div class="row"><button id="backup" class="primary grow">Save a backup</button><button id="restore" class="grow">Restore</button></div>
+      <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+    </section>
+  </div>
+
+  <p id="status" role="status">Loading your planner…</p>
+</main>
+
+<nav id="tabs" aria-label="Sections">
+  <i id="pill"></i>
+  <button data-tab="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>Today</button>
+  <button data-tab="week"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Week</button>
+  <button data-tab="fitness"><svg viewBox="0 0 24 24"><path d="M8 12h8M8 7v10M16 7v10M4.5 9.5v5M19.5 9.5v5"/></svg>Fitness</button>
+  <button data-tab="money"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 15h1.5"/></svg>Money</button>
+  <button data-tab="2027"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6"/></svg>2027</button>
+</nav>
+
+<div id="dragTip" hidden></div>
+<div id="toast" role="status" hidden><span id="toastText"></span><button id="undo">Undo</button></div>
+
+<!-- The pop-up for adding or changing an event or to-do -->
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <form id="itemForm">
+    <h2 id="sheetTitle">Add</h2>
+    <div class="kinds" id="kinds">
+      <label><input type="radio" name="kind" value="event" checked><span>Event</span></label>
+      <label><input type="radio" name="kind" value="todo"><span>To-do</span></label>
+    </div>
+    <label>What<input id="itemText" required autocomplete="off"></label>
+    <div class="pair">
+      <label>Date<input id="itemDate" type="date"></label>
+      <label id="timeBox">Time<input id="itemTime" type="time"></label>
+    </div>
+    <label id="lengthBox">Length<select id="itemMins">
+      <option value="30">30 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option>
+      <option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="480">8 hours</option>
+    </select></label>
+    <p id="itemHint"></p>
+    <div class="row">
+      <button type="button" id="itemDelete">Delete</button>
+      <button type="button" id="itemCancel">Cancel</button>
+      <button class="primary grow">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Colour picker -->
+<dialog id="colourSheet" aria-labelledby="colourTitle">
+  <h2 id="colourTitle">Background colour</h2>
+  <div id="swatches"></div>
+  <div><label class="check-row"><input type="checkbox" id="tint">Match the tiles and glow too</label></div>
+  <button class="primary" id="colourDone">Done</button>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

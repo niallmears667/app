@@ -1,0 +1,10 @@
+# Never upload personal files
+planner-backup*
+*.json
+*.csv
+*.xlsx
+.env*
+*key*
+*secret*
+Thumbs.db
+.DS_Store
