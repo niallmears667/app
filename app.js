@@ -2,7 +2,7 @@
 // Everything you type lives in "s". Same storage name and shape as the original planner.
 const $ = id => document.getElementById(id);
 const KEY = 'planner2027';
-const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], balance: {}, theme: { name: 'Green', tint: true } });
+const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], balance: {}, theme: { name: 'Green', tint: true } });
 let s = blank();
 let ref = null, busy = false, dirty = false;
 
@@ -17,6 +17,11 @@ function weekDates(offset = 0) {     // Monday to Sunday. 0 is this week, 1 is n
   const now = new Date(), monday = addDays(now, -((now.getDay() + 6) % 7) + offset * 7);
   return [0, 1, 2, 3, 4, 5, 6].map(i => addDays(monday, i));
 }
+
+// Water is in litres. Days logged before this change were in glasses, counted here as 250 ml each
+const WATER_GOAL = 3;
+const litres = v => v?.litres ?? (v?.water || 0) * .25;
+function addWater(n) { today().litres = Math.max(litres(today()) + n, 0); change(); }
 
 // Events look like { text, date: '2027-01-05', time: '18:30' }. An empty time means all day.
 // To-dos can have a date and time too, but don't need either.
@@ -167,7 +172,7 @@ function drawHabits() {
   }
   // Streaks: the water goal, then each habit
   $('streaks').replaceChildren(...[
-    ['8 glasses', v => v.water >= 8],
+    [WATER_GOAL + ' litres', v => litres(v) >= WATER_GOAL],
     ...s.habits.map(h => [h.name, v => !!v.habits?.[h.id]])
   ].map(([name, isDone]) => {
     const { now, best } = streak(isDone), li = el('li');
@@ -278,7 +283,7 @@ function drawWeek() {
     if (v.gym) bits.push('Gym');
     if (v.km > 0) bits.push(v.km + ' km run');
     if (v.sleep) bits.push(v.sleep + ' h sleep');
-    if (v.water) bits.push(v.water + (v.water === 1 ? ' glass' : ' glasses'));
+    if (litres(v)) bits.push(litres(v) + ' L water');
     const li = el('li', k === nowKey ? 'now' : ''), body = el('div', 'body');
     if (bits.length || !items.length) body.append(el('div', 'log', bits.join(', ') || '–'));
     if (items.length) { const ul = el('ul'); ul.append(...items); body.append(ul); }
@@ -435,6 +440,26 @@ function drawRadar() {
   });
 }
 
+// ---- Books: a title and the day you finished it ----
+function drawBooks() {
+  const count = s.books.filter(b => b.date.startsWith('2027')).length, other = s.books.length - count;
+  $('booksCount').textContent = count;
+  $('booksNote').textContent = other ? 'Only books finished in 2027 are counted.' : s.books.length ? '' : 'Add each book when you finish it.';
+  $('booksNote').hidden = !$('booksNote').textContent;
+  if (!$('bookDate').value) $('bookDate').value = key(new Date());
+  $('bookDate').max = key(new Date());
+  $('books').replaceChildren(...[...s.books].sort((a, b) => b.date.localeCompare(a.date)).map(b => {
+    const li = el('li');
+    li.append(el('span', 'text', b.text), el('span', 'on', toDate(b.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: b.date.startsWith('2027') ? undefined : 'numeric' })),
+      btn('del', '×', 'Delete: ' + b.text, () => {
+        const i = s.books.indexOf(b);
+        s.books.splice(i, 1); change();
+        toast('Book removed', () => { s.books.splice(i, 0, b); change(); });
+      }));
+    return li;
+  }));
+}
+
 // ---- Colours ----
 const THEMES = { Green: [150, 1], Teal: [180, 1], Blue: [212, 1], Purple: [268, .9], Pink: [328, .85], Red: [2, .8], Amber: [32, .85], Grey: [150, .08] };
 function applyTheme() {
@@ -463,11 +488,11 @@ function drawGoals() {
 }
 
 function render() {
-  const now = new Date(), t = s.days[key(now)] || {}, m = s.money[month()] || {}, water = t.water || 0;
+  const now = new Date(), t = s.days[key(now)] || {}, m = s.money[month()] || {}, water = litres(t);
 
   // Today
   $('water').textContent = water;
-  $('fill').style.height = Math.min(water / 8, 1) * 100 + '%';
+  $('fill').style.height = Math.min(water / WATER_GOAL, 1) * 100 + '%';
   // Don't overwrite a box while you're typing in it
   for (const f of ['sleep', 'steps']) if (document.activeElement !== $(f)) $(f).value = t[f] ?? '';
   for (const f of ['in', 'out']) if (document.activeElement !== $(f)) $(f).value = m[f] ?? '';
@@ -491,7 +516,7 @@ function render() {
   $('profit').textContent = net(m).toFixed(2);
   $('year').textContent = 'Total for ' + year + ': ' + total.toFixed(2);
 
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawGoals(); drawFitness(); drawCharts(); drawRadar(); drawBackup();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawGoals(); drawFitness(); drawCharts(); drawRadar(); drawBooks(); drawBackup();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -550,8 +575,18 @@ document.addEventListener('click', e => {
 }, true);
 
 // ---------- 5. BUTTONS AND BOXES ----------
-$('wp').onclick = () => { today().water = (today().water || 0) + 1; change(); };
-$('wm').onclick = () => { today().water = Math.max((today().water || 0) - 1, 0); change(); };
+$('wp').onclick = () => addWater(.25);
+$('wp2').onclick = () => addWater(.5);
+$('wm').onclick = () => addWater(-.25);
+$('bookForm').onsubmit = e => {
+  e.preventDefault();
+  const text = $('bookTitle').value.trim();
+  if (!text) return $('bookTitle').focus();
+  s.books.push({ text, date: $('bookDate').value });
+  $('bookTitle').value = '';
+  $('bookDate').value = key(new Date());
+  change();
+};
 // Gym and distance go to the day chosen on Fitness, which is today unless you pick another
 const fitEntry = () => s.days[fitKey()] ||= {};
 $('gym').onclick = () => { fitEntry().gym = !fitEntry().gym; change(); };
@@ -667,6 +702,7 @@ function readBackup(text) {
   const good = obj(d) && obj(d.days) && obj(d.money) && [d.days, d.money, d.balance || {}].every(g => obj(g) && Object.values(g).every(obj))
     && [d.todos, d.goals, d.events, d.habits].every(l => Array.isArray(l) && l.every(obj))
     && [...d.todos, ...d.goals, ...d.events].every(x => typeof x.text === 'string' && day(x.date) && time(x.time))
+    && (d.books === undefined || (Array.isArray(d.books) && d.books.every(b => obj(b) && typeof b.text === 'string' && b.date && day(b.date))))
     && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
   if (!good) throw new Error('Not a planner backup');
   return { ...blank(), ...d, theme: { ...blank().theme, ...(obj(d.theme) ? d.theme : {}) } };

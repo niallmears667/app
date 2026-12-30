@@ -78,7 +78,7 @@ input::-webkit-inner-spin-button{display:none}
 .field{display:flex;align-items:baseline;gap:6px}
 .field input{width:100%;flex:1;font-size:1.7rem;font-weight:300;min-height:52px}
 .row{display:flex;gap:8px;margin-top:12px}
-.row button{padding:0 12px}.row .grow{flex:1;white-space:nowrap;padding:0 4px}
+.row button{padding:0 12px}.tall .row{gap:6px;margin-top:8px}.tall .row button{font-size:.88rem;padding:0 9px}.tall .row .grow{padding:0}.row .grow{flex:1;white-space:nowrap;padding:0 4px}
 form{display:flex;gap:8px;margin-top:12px}form input{flex:1}
 
 /* 5. PIECES INSIDE TILES */
@@ -184,6 +184,14 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 #week button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
 #week button:disabled{opacity:.4;cursor:default}
 .past-day{color:#ffd48a}
+
+/* Books */
+#books{margin-top:8px}
+#books .on{color:var(--soft);font-size:.85rem;white-space:nowrap}
+#bookForm{flex-wrap:wrap;align-items:flex-end}
+#bookForm>input{flex:1 1 100%}
+#bookForm label{flex:1;display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--soft)}
+#bookForm label input{color:var(--ink)}
 
 /* Charts */
 .readout{font-size:1.7rem;font-weight:300;line-height:1.15;letter-spacing:-.02em}

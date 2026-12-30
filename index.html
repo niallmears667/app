@@ -40,11 +40,14 @@
     </section>
     <section class="tile deep tall">
       <h2>Water</h2>
-      <div class="big"><span id="water">0</span><small> of 8 glasses</small></div>
+      <div class="big"><span id="water">0</span><small> of 3 litres</small></div>
       <div class="glass"><i id="fill"></i></div>
       <div class="row">
-        <button id="wm" aria-label="Remove a glass">−</button>
-        <button id="wp" class="primary grow" aria-label="Add a glass">+ Glass</button>
+        <button id="wm" aria-label="Remove 250 millilitres">−</button>
+        <button id="wp" class="primary grow" aria-label="Add 250 millilitres">+ 250 ml</button>
+      </div>
+      <div class="row">
+        <button id="wp2" class="grow" aria-label="Add 500 millilitres">+ 500 ml</button>
       </div>
     </section>
     <section class="tile">
@@ -162,6 +165,17 @@
       <h2>2027 goals <span id="goalsCount"></span></h2>
       <ul id="goals"></ul>
       <form data-l="goals"><input placeholder="Add a goal" aria-label="New goal" enterkeyhint="done"><button class="primary">Add</button></form>
+    </section>
+    <section class="tile deep full">
+      <h2>Books read in 2027</h2>
+      <div class="big" id="booksCount">0</div>
+      <p id="booksNote"></p>
+      <ul id="books"></ul>
+      <form id="bookForm">
+        <input id="bookTitle" placeholder="Book title" aria-label="Book title" autocomplete="off" enterkeyhint="done">
+        <label>Finished<input id="bookDate" type="date" required></label>
+        <button class="primary">Add</button>
+      </form>
     </section>
     <section class="tile full">
       <h2>Backup</h2>
