@@ -1,10 +1,11 @@
-const VERSION = 'v1.20';
+const VERSION = 'v1.51';   // sw.js has the same number: change both together
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
 const $ = id => document.getElementById(id);
 const KEY = 'planner2027';
-const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], balance: {}, theme: { name: 'Green', tint: true } });
+// "goals", "books" and "balance" are no longer shown, but what you typed there is kept and backed up
+const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], quarterGoals: [], balance: {}, theme: { name: 'Green', tint: true } });
 let s = blank();
 let ref = null, busy = false, dirty = false;
 
@@ -24,6 +25,14 @@ function weekDates(offset = 0) {     // Monday to Sunday. 0 is this week, 1 is n
 const WATER_GOAL = 3;
 const litres = v => v?.litres ?? (v?.water || 0) * .25;
 function addWater(n) { today().litres = Math.max(litres(today()) + n, 0); change(); }
+
+// What counts for a day: a run or gym visit you entered yourself wins over Garmin's figure (kept in "g").
+// Steps come from Garmin. Ones typed into older versions are only used where Garmin has none
+const typed = x => x !== undefined && x !== null && x !== '';
+function dayView(k) {
+  const v = s.days[k] || {}, g = v.g || {};
+  return { ...v, km: typed(v.km) ? v.km : g.km, steps: g.steps ?? v.steps, gym: !!v.gym || (!!g.gym && !v.noGym) };
+}
 
 // Events look like { text, date: '2027-01-05', time: '18:30' }. An empty time means all day.
 // To-dos can have a date and time too, but don't need either.
@@ -281,7 +290,7 @@ function drawWeek() {
   const nowKey = key(new Date());
   $('thisWeek').textContent = weekOffset ? 'Back to this week' : 'This week';
   $('days').replaceChildren(...weekDates(weekOffset).map(d => {
-    const k = key(d), v = s.days[k] || {}, bits = [], items = dayItems(k);
+    const k = key(d), v = dayView(k), bits = [], items = dayItems(k);
     if (v.gym) bits.push('Gym');
     if (v.km > 0) bits.push(v.km + ' km run');
     if (v.sleep) bits.push(v.sleep + ' h sleep');
@@ -295,12 +304,27 @@ function drawWeek() {
   }));
 }
 
+// ---- Steps today ----
+const STEP_GOAL = 10000;
+function drawSteps() {
+  const v = dayView(key(new Date())), r = relay(), num = x => (+x).toLocaleString('en-GB');
+  const known = typed(v.steps), n = +v.steps, fromGarmin = v.g?.steps !== undefined;
+  $('stepsTile').classList.toggle('reached', known && n >= STEP_GOAL);
+  $('stepsTotal').textContent = known ? num(n) : '–';
+  $('stepsBar').style.width = known ? Math.min(n / STEP_GOAL, 1) * 100 + '%' : '0';
+  const at = r?.at && new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  $('stepsInfo').textContent = (!known ? 'No steps yet today.' : n >= STEP_GOAL ? 'Goal reached.' : num(STEP_GOAL - n) + ' to go.')
+    + (syncing ? ' Updating…' : garminError ? ' ' + garminError : !r ? ' Connect Garmin at the bottom of Fitness.' : !known ? '' : !fromGarmin ? ' Typed in earlier. Tap Update for Garmin’s figure.' : at ? ' From Garmin at ' + at + '.' : '');
+  $('stepsSync').hidden = !r;
+  $('stepsSync').disabled = syncing;
+}
+
 // ---- Fitness counters, worked out from what's logged each day ----
 let fitDay = null;                    // the day being edited on Fitness. null means today
 const fitKey = () => fitDay || key(new Date());
 function totals(isIn) {
   const t = { km: 0, gym: 0 };
-  for (const [k, v] of Object.entries(s.days)) if (isIn(k)) { t.km += +v.km || 0; if (v.gym) t.gym++; }
+  for (const k of Object.keys(s.days)) if (isIn(k)) { const v = dayView(k); t.km += +v.km || 0; if (v.gym) t.gym++; }
   return t;
 }
 function setFitDay(k) {
@@ -309,7 +333,7 @@ function setFitDay(k) {
   render();
 }
 function drawFitness() {
-  const now = new Date(), nowKey = key(now), k = fitKey(), v = s.days[k] || {}, week = weekDates().map(key);
+  const now = new Date(), nowKey = key(now), k = fitKey(), v = dayView(k), week = weekDates().map(key);
   for (const [name, isIn] of [['Week', x => week.includes(x)], ['Month', x => x.startsWith(month())], ['Year', x => x.startsWith('2027')]]) {
     const t = totals(isIn);
     $('km' + name).textContent = t.km.toFixed(1);
@@ -323,7 +347,9 @@ function drawFitness() {
   $('gymLabel').textContent = 'Gym ' + when;
   $('kmLabel').textContent = 'Run ' + when;
   $('gym').setAttribute('aria-pressed', !!v.gym);
-  $('gymNote').textContent = v.gym ? 'Done' : isToday ? 'Tap when done' : 'Tap if you went';
+  const raw = s.days[k] || {};
+  $('kmNote').textContent = !raw.g?.km ? '' : !typed(raw.km) ? 'From Garmin' : +raw.km === raw.g.km ? '' : 'Garmin says ' + raw.g.km + ' km. Clear the box to use it.';
+  $('gymNote').textContent = v.gym ? (raw.gym ? 'Done' : 'From Garmin') : isToday ? 'Tap when done' : 'Tap if you went';
   if (document.activeElement !== $('km')) $('km').value = v.km ?? '';
   $('fitDate').max = nowKey;
   if (document.activeElement !== $('fitDate')) $('fitDate').value = k;
@@ -333,7 +359,7 @@ function drawFitness() {
 
   const shown = Array.from({ length: 7 }, (_, i) => addDays(d, i - (d.getDay() + 6) % 7));   // the week around the chosen day
   $('week').replaceChildren(...shown.map((x, i) => {
-    const xk = key(x), xv = s.days[xk] || {}, active = xv.gym || xv.km > 0;
+    const xk = key(x), xv = dayView(xk), active = xv.gym || xv.km > 0;
     const b = btn(active ? 'd' : '', 'MTWTFSS'[i], x.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (active ? ', active' : ''), () => setFitDay(xk));
     b.setAttribute('aria-pressed', xk === k);
     b.disabled = xk > nowKey;
@@ -382,17 +408,19 @@ function chart(id, items, { classes = [''], every = 1, empty }) {
 function drawCharts() {
   const now = new Date(), fmt = (d, o) => d.toLocaleDateString('en-GB', o);
   chart('runChart', [-7, -6, -5, -4, -3, -2, -1, 0].map(o => {
-    const w = weekDates(o), km = w.reduce((n, d) => n + (+s.days[key(d)]?.km || 0), 0);
+    const w = weekDates(o), km = w.reduce((n, d) => n + (+dayView(key(d)).km || 0), 0);
     return { label: fmt(w[0], { day: 'numeric', month: 'numeric' }), name: o ? 'week of ' + fmt(w[0], { day: 'numeric', month: 'short' }) : 'this week', values: [km], text: km.toFixed(1) + ' km' };
   }), { every: 2, empty: 'Log a run above and your weekly distance will appear here.' });
 
   const days = Array.from({ length: 14 }, (_, i) => addDays(now, i - 13));
   const daily = (field, text) => days.map(d => {
-    const v = +s.days[key(d)]?.[field] || 0;
+    const v = +dayView(key(d))[field] || 0;
     return { label: fmt(d, { day: 'numeric' }), name: key(d) === key(now) ? 'today' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }), values: [v], text: v ? text(v) : 'No entry' };
   });
-  chart('stepsChart', daily('steps', v => v.toLocaleString('en-GB') + ' steps'), { every: 2, empty: 'Enter your steps on Today to see them here.' });
-  chart('sleepChart', daily('sleep', v => v + ' h'), { every: 2, empty: 'Enter your sleep on Today to see it here.' });
+  chart('stepsChart', daily('steps', v => v.toLocaleString('en-GB') + ' steps'), { every: 2, empty: 'Your steps appear here once Garmin has updated.' });
+  const sleep = daily('sleep', v => v + ' h');
+  $('sleepChartTile').hidden = !sleep.some(d => d.values[0]);      // only while there's recent sleep from older versions
+  chart('sleepChart', sleep, { every: 2, empty: '' });
 
   chart('moneyChart', [-5, -4, -3, -2, -1, 0].map(o => {
     const d = new Date(now.getFullYear(), now.getMonth() + o, 1), m = s.money[key(d).slice(0, 7)] || {}, a = +m.in || 0, b = +m.out || 0;
@@ -401,66 +429,236 @@ function drawCharts() {
   seenCharts = tab;
 }
 
-// ---- Life-balance radar: a score out of 10 for each area, one set per month ----
-const AREAS = ['Health', 'Fitness', 'Money', 'Work', 'Relationships', 'Fun', 'Growth', 'Rest'];
-function drawRadar() {
-  const now = new Date(), cur = s.balance[month()] || {}, prev = s.balance[key(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7)] || {};
-  const at = (i, r) => { const a = i / AREAS.length * 2 * Math.PI - Math.PI / 2; return [180 + Math.cos(a) * r, 150 + Math.sin(a) * r]; };
-  const svg = (tag, attrs, parent = $('radar')) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.append(e); return e; };
-  const shape = scores => AREAS.map((a, i) => at(i, scores[a] * 10.5).join()).join(' ');
-  const full = scores => AREAS.every(a => scores[a]);
-  $('radar').textContent = '';
-  for (const n of [2, 4, 6, 8, 10]) svg('polygon', { class: 'ring', points: AREAS.map((a, i) => at(i, n * 10.5).join()).join(' ') });
-  AREAS.forEach((a, i) => { const [x, y] = at(i, 105); svg('line', { class: 'ring', x1: 180, y1: 150, x2: x, y2: y }); });
-  if (full(prev)) svg('polygon', { class: 'before', points: shape(prev) });
-  if (full(cur)) svg('polygon', { class: 'now', points: shape(cur) });
-  AREAS.forEach((a, i) => {
-    if (cur[a]) { const [cx, cy] = at(i, cur[a] * 10.5); svg('circle', { class: 'dot', cx, cy, r: 5 }); }
-    const [x, y] = at(i, 119), t = svg('text', { x, y: y + 4, 'text-anchor': Math.abs(x - 180) < 5 ? 'middle' : x < 180 ? 'end' : 'start' });
-    t.textContent = a + ' ';
-    svg('tspan', {}, t).textContent = cur[a] || '–';
-  });
-  const done = AREAS.filter(a => cur[a]), low = Math.min(...done.map(a => cur[a]));
-  $('radar').setAttribute('aria-label', 'Life balance: ' + AREAS.map(a => a + ' ' + (cur[a] || 'not scored')).join(', '));
-  $('balanceMonth').textContent = now.toLocaleDateString('en-GB', { month: 'long' });
-  $('balanceLegend').hidden = !full(prev);
-  $('balanceNote').textContent = !done.length ? 'Slide each area to a score out of 10. You get a fresh set each month.'
-    : done.length < AREAS.length ? done.length + ' of ' + AREAS.length + ' scored. Score them all to join up the shape.'
-    : 'Average ' + (done.reduce((n, a) => n + cur[a], 0) / done.length).toFixed(1) + '. Could use some care: ' + done.filter(a => cur[a] === low).slice(0, 3).join(', ') + '.';
+// ---- Quarterly goals ----
+// Each goal looks like { q: 1, name, type: 'km', target: 100, mode: 'sum', better: 'higher', log: [{ date, value }] }
+// mode 'sum' adds up every entry, 'latest' uses the newest one. Times are kept in seconds.
+const numText = n => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
+const TYPES = {
+  number: { show: numText },
+  km: { unit: 'km', show: n => numText(n) + ' km' },
+  time: { show: timeText },
+  money: { unit: '£', show: n => (n < 0 ? '−£' : '£') + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) },
+  percent: { unit: '%', show: n => numText(n) + '%' },
+  yesno: { show: n => n ? 'Yes' : 'No' }
+};
+function timeText(secs) {
+  const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), sec = secs % 60;
+  return [h && h + ' h', m && m + ' min', sec && sec + ' s'].filter(Boolean).join(' ') || '0 min';
+}
+// The quarter we're in. Before 2027 that's Q1, and afterwards Q4
+function thisQuarter() {
+  const now = new Date(), y = now.getFullYear();
+  return y < 2027 ? 1 : y > 2027 ? 4 : Math.floor(now.getMonth() / 3) + 1;
+}
+let quarter = null;                   // what's being looked at: 1 to 4, or 'year'. null means the current quarter
+const shownQuarter = () => quarter || thisQuarter();
+const quarterDays = q => [key(new Date(2027, q * 3 - 3, 1)), key(new Date(2027, q * 3, 0))];
 
-  if (!$('scores').children.length) for (const a of AREAS) {       // build the sliders once
-    const label = el('label', '', a), input = el('input');
-    Object.assign(input, { type: 'range', min: 0, max: 10, step: 1 });
-    input.oninput = () => { const b = s.balance[month()] ||= {}; if (+input.value) b[a] = +input.value; else delete b[a]; drawRadar(); };
-    input.onchange = save;
-    label.append(input, el('output'));
-    $('scores').append(label);
+// Works out where a goal stands: the current value, how full the bar is, and a few words
+function goalStatus(g) {
+  const show = TYPES[g.type].show, none = !g.log.length;
+  if (g.type === 'yesno') return { now: none ? 'No' : 'Yes', target: 'Yes', part: none ? 0 : 1, reached: !none, words: none ? 'Not done yet.' : 'Done.' };
+  const sum = g.mode === 'sum', lower = g.better === 'lower';
+  const value = sum ? Math.round(g.log.reduce((n, x) => n + x.value, 0) * 100) / 100      // rounding avoids 0.1 + 0.2 = 0.30000000000000004
+    : none ? null : g.log.reduce((a, b) => b.date >= a.date ? b : a).value;
+  const out = { now: value === null ? '–' : show(value), target: show(g.target), part: 0, reached: false };
+  if (value === null) return { ...out, words: 'Nothing added yet.' };
+  const gap = show(Math.round(Math.abs(g.target - value) * 100) / 100);
+  if (sum && lower) {                 // a limit, such as spending: the bar fills as you use it up
+    const over = value > g.target, ended = key(new Date()) > quarterDays(g.q)[1];
+    return { ...out, over, part: g.target ? value / g.target : over ? 1 : 0, reached: ended && !over && !none,
+      words: over ? gap + ' over your target.' : ended ? (none ? 'Nothing added.' : 'Stayed within your target.') : gap + ' left before you go over.' };
   }
-  [...$('scores').children].forEach((label, i) => {
-    const v = cur[AREAS[i]] || 0, [input, out] = label.children;
-    input.value = v; input.style.setProperty('--fill', v * 10 + '%'); out.textContent = v || '–';
-  });
+  out.reached = lower ? value <= g.target : value >= g.target;
+  out.part = out.reached ? 1 : lower ? g.target / value : value / g.target;
+  return { ...out, words: out.reached ? 'Target reached.' : gap + (lower ? ' above your target.' : ' to go.') };
 }
 
-// ---- Books: a title and the day you finished it ----
-function drawBooks() {
-  const count = s.books.filter(b => b.date.startsWith('2027')).length, other = s.books.length - count;
-  $('booksCount').textContent = count;
-  $('booksNote').textContent = other ? 'Only books finished in 2027 are counted.' : s.books.length ? '' : 'Add each book when you finish it.';
-  $('booksNote').hidden = !$('booksNote').textContent;
-  if (!$('bookDate').value) $('bookDate').value = key(new Date());
-  $('bookDate').max = key(new Date());
-  $('books').replaceChildren(...[...s.books].sort((a, b) => b.date.localeCompare(a.date)).map(b => {
-    const li = el('li');
-    li.append(el('span', 'text', b.text), el('span', 'on', toDate(b.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: b.date.startsWith('2027') ? undefined : 'numeric' })),
-      btn('del', '×', 'Delete: ' + b.text, () => {
-        const i = s.books.indexOf(b);
-        s.books.splice(i, 1); change();
-        toast('Book removed', () => { s.books.splice(i, 0, b); change(); });
-      }));
+// The year: goals with the same name and settings in different quarters are joined into one
+const goalKey = g => [g.name.trim().toLowerCase(), g.type, g.mode, g.better].join('|');
+function yearGoals() {
+  const groups = new Map();
+  for (const g of [...s.quarterGoals].sort((a, b) => a.q - b.q)) {
+    const k = g.type === 'yesno' ? g.name.trim().toLowerCase() + '|yesno' : goalKey(g);
+    groups.has(k) ? groups.get(k).push(g) : groups.set(k, [g]);
+  }
+  return [...groups.values()].map(list => {
+    const last = list.at(-1), log = list.flatMap(g => g.log), joined = { ...last, q: 4, log, from: [...new Set(list.map(g => 'Q' + g.q))].join(', ') };
+    // Yes/no in several quarters becomes a count, such as 2 / 4
+    if (last.type === 'yesno') return list.length === 1 ? joined : { ...joined, type: 'number', mode: 'sum', better: 'higher', target: list.length };
+    // Adding up: the quarters' targets are added too. Latest value: the last quarter's target is the one to reach
+    return last.mode === 'sum' ? { ...joined, target: Math.round(list.reduce((n, g) => n + g.target, 0) * 100) / 100 } : joined;
+  });
+}
+const shownGoals = () => shownQuarter() === 'year' ? yearGoals() : s.quarterGoals.filter(g => g.q === shownQuarter());
+function goalHeadline() {
+  const goals = shownGoals(), q = shownQuarter();
+  return goals.length ? goals.filter(g => goalStatus(g).reached).length + ' of ' + goals.length + (q === 'year' ? ' yearly' : ' Q' + q) + (goals.length === 1 ? ' goal' : ' goals') + ' reached.' : 'Set your first ' + (q === 'year' ? '' : 'Q' + q + ' ') + 'goal.';
+}
+
+function goalCard(g) {
+  const st = goalStatus(g), li = el('li', 'qgoal' + (st.reached ? ' reached' : '') + (st.over ? ' over' : '')), head = el('div', 'name');
+  head.append(el('span', '', g.name));
+  if (!g.from) head.append(btn('add', 'Edit', 'Edit goal: ' + g.name, () => openGoal(g)));
+  const figures = el('div', 'figures', st.now), track = el('div', 'track'), bar = el('i'), pc = Math.floor(Math.max(0, Math.min(st.part, 1)) * 100);
+  figures.append(el('small', '', ' / ' + st.target));
+  bar.style.width = pc + '%';
+  track.append(bar);
+  for (const [k, v] of Object.entries({ role: 'progressbar', 'aria-label': g.name, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pc, 'aria-valuetext': st.now + ' of ' + st.target })) track.setAttribute(k, v);
+  const how = g.from ? ' From ' + g.from + '.' : g.type === 'yesno' ? '' : (g.mode === 'sum' ? ' Adds up' : ' Latest value') + ', ' + g.better + ' is better.';
+  li.append(head, figures, track, el('p', '', (st.reached ? '✓ ' : '') + st.words + how));
+  if (g.from) return li;              // the year is worked out for you, so there's nothing to type
+  const row = el('div', 'row');
+  if (g.type === 'yesno') row.append(btn('grow', g.log.length ? 'Mark as not done' : 'Mark as done', '', () => { g.log = g.log.length ? [] : [{ date: key(new Date()), value: 1 }]; change(); }));
+  else row.append(btn('grow', 'Add progress', 'Add progress: ' + g.name, () => openProgress(g)));
+  li.append(row);
+  return li;
+}
+function drawQuarter() {
+  const q = shownQuarter(), year = q === 'year', goals = shownGoals(), month = n => new Date(2027, n, 1).toLocaleDateString('en-GB', { month: 'long' });
+  $('quarters').replaceChildren(...[1, 2, 3, 4, 'year'].map(n => {
+    const b = btn('', n === 'year' ? 'Year' : 'Q' + n, '', () => { quarter = n; render(); }), on = n === thisQuarter() && new Date().getFullYear() === 2027;
+    if (on) b.append(el('small', '', 'Now'));
+    b.setAttribute('aria-pressed', n === q);
+    return b;
+  }));
+  $('quarterDates').textContent = year ? 'All of 2027' : month(q * 3 - 3) + ' to ' + month(q * 3 - 1);
+  $('quarterCount').textContent = goals.length ? goals.filter(g => goalStatus(g).reached).length + ' of ' + goals.length + ' reached' : '';
+  $('yearNote').hidden = !year;
+  $('quarterGoals').replaceChildren(...(goals.length ? goals.map(goalCard) : [el('li', 'empty', year ? 'No goals yet.' : 'No goals for Q' + q + ' yet.')]));
+}
+
+// Boxes for typing an amount: hours, minutes and seconds for a time, otherwise one box with its unit
+function amountBoxes(box, type, label, value) {
+  const input = (name, unit, v) => {
+    const wrap = el('span', 'amount'), i = el('input');
+    Object.assign(i, { type: 'number', step: type === 'time' ? 1 : .01, value: v ?? '', placeholder: '0' });
+    i.setAttribute('aria-label', name);
+    if (type === 'time') i.min = 0;
+    if (type === 'time') i.inputMode = 'numeric'; else if (type !== 'number' && type !== 'money') i.inputMode = 'decimal';   // those two keep the minus key
+    wrap.append(i);
+    if (unit) unit === '£' ? wrap.prepend(el('small', '', unit)) : wrap.append(el('small', '', unit));
+    return wrap;
+  };
+  const has = value !== undefined && value !== null;
+  box.replaceChildren(...(type === 'time'
+    ? [['hours', 'h', has && Math.floor(value / 3600)], ['minutes', 'min', has && Math.floor(value % 3600 / 60)], ['seconds', 'sec', has && value % 60]].map(([n, u, v]) => input(label + ', ' + n, u, v || ''))
+    : [input(label, TYPES[type].unit, value)]));
+}
+function readAmount(box, type) {      // null when nothing was typed
+  const v = [...box.querySelectorAll('input')].map(i => i.value);
+  if (v.every(x => x === '')) return null;
+  return type === 'time' ? v[0] * 3600 + v[1] * 60 + +v[2] : Math.round(v[0] * 100) / 100;
+}
+
+// The pop-up for adding or editing a goal
+let goal = null;                      // the goal being edited, or null when adding
+const goalField = name => $('goalForm').elements[name];
+function showGoalForm(value) {
+  const type = $('goalType').value, simple = type === 'yesno';
+  for (const id of ['targetBox', 'modeBox', 'betterBox', 'goalHint']) $(id).hidden = simple;
+  if (simple) $('goalTarget').replaceChildren(); else amountBoxes($('goalTarget'), type, 'Target', value);
+  $('goalProblem').textContent = '';
+  goalHint();
+}
+function goalHint() {
+  const sum = goalField('mode').value === 'sum', lower = goalField('better').value === 'lower';
+  $('goalHint').textContent = sum ? (lower ? 'Entries are added together, and the target is a limit to stay under, like spending.' : 'Entries are added together, like km run.')
+    : lower ? 'Only your newest entry counts, and you’re aiming down to the target, like a 5k time.' : 'Only your newest entry counts, and you’re aiming up to the target, like savings in the bank.';
+}
+function openGoal(g) {
+  goal = g || null;
+  $('goalHead').textContent = g ? 'Edit goal' : 'Add a goal';
+  $('goalName').value = g?.name || '';
+  $('goalQuarter').value = g?.q || (shownQuarter() === 'year' ? 'all' : shownQuarter());
+  quarterHint();
+  $('goalType').value = g?.type || 'number';
+  goalField('mode').value = g?.mode || 'sum';
+  goalField('better').value = g?.better || 'higher';
+  $('goalType').disabled = !!g?.log.length;      // km entries can't become pounds
+  $('typeLocked').hidden = !g?.log.length;
+  $('typeLocked').textContent = g?.type === 'yesno' ? 'To change the type, mark the goal as not done first.' : 'To change the type, delete the goal’s entries first.';
+  $('goalDelete').hidden = !g;
+  showGoalForm(g?.target);
+  $('goalSheet').showModal();
+}
+function quarterHint() {
+  $('quarterHint').textContent = $('goalQuarter').value === 'all' ? 'Each quarter gets its own copy with this target. Quarters that already have this goal are left alone.' : '';
+}
+$('goalQuarter').onchange = quarterHint;
+$('addGoal').onclick = () => openGoal();
+$('goalType').onchange = () => showGoalForm();
+$('modeBox').onchange = $('betterBox').onchange = goalHint;
+$('goalCancel').onclick = () => $('goalSheet').close();
+$('goalDelete').onclick = () => {
+  if (!confirm('Delete "' + goal.name + '" and its progress?')) return;
+  s.quarterGoals.splice(s.quarterGoals.indexOf(goal), 1);
+  $('goalSheet').close();
+  change();
+};
+$('goalForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('goalName').value.trim(), type = $('goalType').value, better = goalField('better').value;
+  const target = type === 'yesno' ? 1 : readAmount($('goalTarget'), type);
+  const problem = !name ? 'Give the goal a name.' : target === null ? 'Enter a target.'
+    : target < 0 || (target === 0 && better === 'higher') ? 'The target needs to be more than 0.' : '';
+  $('goalProblem').textContent = problem;
+  if (problem) return;
+  const all = $('goalQuarter').value === 'all', fields = { name, type, target, mode: goalField('mode').value, better };
+  if (goal) Object.assign(goal, fields, all ? {} : { q: +$('goalQuarter').value });
+  const missing = [1, 2, 3, 4].filter(q => !s.quarterGoals.some(g => g.q === q && goalKey(g) === goalKey(fields)));
+  if (all && !goal && !missing.length) { $('goalProblem').textContent = 'Every quarter already has this goal.'; return; }
+  for (const q of all ? missing : goal ? [] : [+$('goalQuarter').value]) s.quarterGoals.push({ q, ...fields, log: [] });
+  if (!all) quarter = +$('goalQuarter').value;      // show the quarter it was saved in
+  $('goalSheet').close();
+  change();
+};
+
+// The pop-up for adding progress, with past entries underneath
+function openProgress(g) {
+  goal = g;
+  const sum = g.mode === 'sum';
+  $('progressHead').textContent = g.name;
+  $('progressLabel').textContent = sum ? 'Amount to add' : 'Latest value';
+  amountBoxes($('progressAmount'), g.type, $('progressLabel').textContent);
+  $('progressDate').value = $('progressDate').max = key(new Date());
+  $('progressProblem').textContent = '';
+  progressHint(); drawEntries();
+  $('progressSheet').showModal();
+}
+function progressHint() {
+  const d = $('progressDate').value, [from, to] = quarterDays(goal.q);
+  $('progressHint').textContent = d && (d < from || d > to) ? 'This date is outside Q' + goal.q + ', but the entry will still count.' : '';
+}
+function drawEntries() {
+  const list = [...goal.log].sort((a, b) => a.date.localeCompare(b.date)).reverse();
+  $('entriesHead').hidden = !list.length;
+  $('entries').replaceChildren(...list.map(x => {
+    const day = toDate(x.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), li = el('li');
+    li.append(el('span', 'text', TYPES[goal.type].show(x.value)), el('small', '', day), btn('del', '×', 'Delete entry: ' + TYPES[goal.type].show(x.value) + ', ' + day, () => {
+      if (!confirm('Delete this entry?')) return;
+      goal.log.splice(goal.log.indexOf(x), 1);
+      drawEntries(); change();
+    }));
     return li;
   }));
 }
+$('progressDate').onchange = progressHint;
+$('progressCancel').onclick = () => $('progressSheet').close();
+$('progressForm').onsubmit = e => {
+  e.preventDefault();
+  const value = readAmount($('progressAmount'), goal.type), date = $('progressDate').value;
+  const problem = value === null ? 'Enter an amount.' : !date ? 'Choose a date.' : date > key(new Date()) ? 'That date hasn’t happened yet.' : '';
+  $('progressProblem').textContent = problem;
+  if (problem) return;
+  goal.log.push({ date, value });
+  $('progressSheet').close();
+  change();
+};
+// Is a goal from a backup file complete and safe to load?
+const goodGoal = g => [1, 2, 3, 4].includes(g.q) && typeof g.name === 'string' && Object.hasOwn(TYPES, g.type) && Number.isFinite(g.target) && g.target >= 0
+  && ['sum', 'latest'].includes(g.mode) && ['higher', 'lower'].includes(g.better)
+  && Array.isArray(g.log) && g.log.every(x => x && /^\d{4}-\d\d-\d\d$/.test(x.date) && Number.isFinite(x.value));
 
 // ---- Profit from the Google Sheet "Watches", tab "Summary 2027" ----
 // Read-only. One row per month: Jan 2027 | Spent | Sales | Cash profit
@@ -586,6 +784,62 @@ function backFromGoogle() {
 }
 const signedIn = backFromGoogle();
 
+// ---- Garmin steps, runs and gym visits, through your private relay ----
+const RELAY = 'planner2027-garmin';   // the relay's address and password: this device only, never in backups
+let syncing = false, garminError = '';
+function relay() { try { return JSON.parse(localStorage.getItem(RELAY)); } catch (e) { return null; } }
+const GARMIN_WORDS = {
+  password: 'The relay didn’t accept the password. Check it matches RELAY_PASSWORD in Cloudflare.',
+  no_password: 'The relay has no password yet, or it’s under 20 characters. Add RELAY_PASSWORD in Cloudflare.',
+  no_key: 'The relay works and can reach Garmin. Next, add your GARMIN_KEY in Cloudflare.',
+  blocked: 'Garmin is refusing requests from Cloudflare.',
+  garmin_key: 'Garmin didn’t accept the key. It may have expired or been deleted.',
+  busy: 'Garmin is busy. Try again in a few minutes.',
+  dates: 'The relay didn’t understand the dates.',
+  garmin: 'Garmin returned an error. Try again later.'
+};
+async function syncGarmin() {
+  const r = relay();
+  if (!r || syncing) return;
+  syncing = true; garminError = ''; drawGarmin(); drawSteps();
+  try {
+    const now = new Date(), nowKey = key(now), found = {};
+    // The first time, go back 60 days. After that, re-check from 3 days before the last update
+    const first = r.last ? addDays(toDate(r.last), -3) : addDays(now, -60);
+    for (let d = first; key(d) <= nowKey; d = addDays(d, 100)) {
+      const end = key(addDays(d, 99)) < nowKey ? key(addDays(d, 99)) : nowKey;
+      let res, body;
+      try { res = await fetch(r.url + '/?from=' + key(d) + '&to=' + end, { headers: { Authorization: 'Bearer ' + r.pass }, cache: 'no-store', credentials: 'omit' }); }
+      catch (e) { throw new Error(navigator.onLine ? 'Couldn’t reach the relay. Check its address.' : 'You’re offline.'); }
+      try { body = await res.json(); } catch (e) { throw new Error('That address isn’t your relay.'); }
+      if (!res.ok) throw new Error(GARMIN_WORDS[body.error] || 'The relay returned an error (' + res.status + ').');
+      if (!body.days || typeof body.days !== 'object') throw new Error('That address isn’t your relay.');
+      Object.assign(found, body.days);
+    }
+    for (let d = first; key(d) <= nowKey; d = addDays(d, 1)) {       // only now change anything
+      const k = key(d), x = found[k], g = {};
+      if (x?.steps > 0) g.steps = +x.steps;
+      if (x?.km > 0) g.km = +x.km;
+      if (x?.gym === true) g.gym = true;
+      if (Object.keys(g).length) (s.days[k] ||= {}).g = g; else if (s.days[k]) delete s.days[k].g;
+    }
+    localStorage.setItem(RELAY, JSON.stringify({ ...r, last: nowKey, at: Date.now() }));
+    save();
+  } catch (e) { garminError = e.message; }
+  syncing = false; render();
+}
+function drawGarmin() {
+  const r = relay(), when = r?.at && 'Last updated ' + new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.';
+  $('garminNote').textContent = !r ? 'Not connected, so there are no steps. Runs and gym visits are the ones you enter.'
+    : syncing ? 'Updating…' : garminError ? garminError + (when ? ' ' + when : '')
+    : when ? when + ' A run you type yourself wins. Clear its box to go back to Garmin’s figure.' : 'Not updated yet.';
+  $('garminGo').hidden = !r;
+  $('garminGo').disabled = syncing;
+  $('garminSetup').textContent = r ? 'Settings' : 'Set up';
+}
+// Updates by itself when you open the app, at most every 30 minutes
+function autoGarmin() { const r = relay(); if (r?.at && navigator.onLine && Date.now() - r.at > 18e5) syncGarmin(); }
+
 // ---- Colours ----
 const THEMES = { Green: [150, 1], Teal: [180, 1], Blue: [212, 1], Purple: [268, .9], Pink: [328, .85], Red: [2, .8], Amber: [32, .85], Grey: [150, .08] };
 function applyTheme() {
@@ -604,39 +858,24 @@ for (const [name, [h, sat]] of Object.entries(THEMES)) {
   $('swatches').append(b);
 }
 
-function drawGoals() {
-  $('goalsCount').textContent = s.goals.length ? s.goals.filter(t => t.done).length + ' of ' + s.goals.length : '';
-  $('goals').replaceChildren(...(s.goals.length ? s.goals.map((t, i) => {
-    const li = el('li', t.done ? 'done' : '');
-    li.append(checkBtn(t), el('span', 'text', t.text), btn('del', '×', 'Delete: ' + t.text, () => { s.goals.splice(i, 1); change(); }));
-    return li;
-  }) : [el('li', 'empty', 'What do you want from 2027?')]));
-}
-
 function render() {
-  const now = new Date(), t = s.days[key(now)] || {}, m = s.money[month()] || {}, water = litres(t);
+  const now = new Date(), t = dayView(key(now)), m = s.money[month()] || {}, water = litres(t);
 
   // Today
   $('water').textContent = water;
   $('fill').style.height = Math.min(water / WATER_GOAL, 1) * 100 + '%';
   // Don't overwrite a box while you're typing in it
-  for (const f of ['sleep', 'steps']) if (document.activeElement !== $(f)) $(f).value = t[f] ?? '';
+  drawSteps();
   for (const f of ['in', 'out']) if (document.activeElement !== $(f)) $(f).value = m[f] ?? '';
 
   // Fitness, always for the current week
-  let gym = 0, km = 0; const sleep = [], steps = [];
+  let gym = 0, km = 0; 
   for (const d of weekDates()) {
-    const v = s.days[key(d)] || {};
+    const v = dayView(key(d));
     if (v.gym) gym++;
     km += +v.km || 0;
-    if (v.sleep) sleep.push(+v.sleep);
-    if (v.steps) steps.push(+v.steps);
   }
-  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
-  $('sleepAvg').textContent = sleep.length ? 'Week average ' + avg(sleep).toFixed(1) + ' h' : 'From your watch';
-  $('stepsAvg').textContent = steps.length ? 'Week average ' + Math.round(avg(steps)).toLocaleString('en-GB') : 'From your watch';
-
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawGoals(); drawFitness(); drawCharts(); drawRadar(); drawBooks(); drawBackup(); drawSheet();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -650,7 +889,7 @@ function render() {
     fitness: [plural(gym, 'gym session') + '.', km.toFixed(1) + ' km run this week.'],
     money: [now.toLocaleDateString('en-GB', { month: 'long' }) + '.', sheetHeadline()],
     2027: [toGo > 0 ? plural(toGo, 'day') + ' until 2027.' : left >= 0 ? plural(left, 'day') + ' left in 2027.' : '2027 is complete.',
-      s.goals.length ? s.goals.filter(g => g.done).length + ' of ' + plural(s.goals.length, 'goal') + ' done.' : 'Set your first goal.']
+      goalHeadline()]
   };
   $('date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   [$('head1').textContent, $('head2').textContent] = heads[tab];
@@ -665,6 +904,7 @@ function showTab(name) {
   document.activeElement?.blur();    // finish any half-typed number so it gets saved
   tab = name;
   fitDay = null;                     // Fitness always opens on today
+  quarter = null;                    // and 2027 on the current quarter
   for (const n of TABS) $('view-' + n).hidden = n !== name;
   for (const b of $('tabs').querySelectorAll('button'))
     b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -679,22 +919,49 @@ addEventListener('hashchange', () => showTab(fromUrl()));
 // ---------- 4. TAP ANIMATION ----------
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const release = () => document.querySelectorAll('.press').forEach(t => t.classList.remove('press'));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#calendar, input[type=range]')) e.target.closest('.tile')?.classList.add('press'); });
+// Tiles shrink by 3%, but tall ones by only a few pixels, so a button can't slide out from under your finger
+const squash = tile => Math.min(.03, 6 / tile.offsetHeight);
+document.addEventListener('pointerdown', e => {
+  const tile = !e.target.closest('#calendar') && e.target.closest('.tile');
+  if (tile) { tile.style.setProperty('--press', 1 - squash(tile)); tile.classList.add('press'); }
+});
 for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, release);
 // Capture phase (true): runs before a button redraws its list and disappears
 document.addEventListener('click', e => {
   const tile = e.target.closest('.tile');
-  if (!tile || e.target.closest('#calendar, .scores') || calm.matches || !e.detail) return;   // e.detail is 0 for keyboard "clicks"
+  if (!tile || e.target.closest('#calendar') || calm.matches || !e.detail) return;   // e.detail is 0 for keyboard "clicks"
   const box = tile.getBoundingClientRect(), r = el('span', 'ripple');
   r.style.left = e.clientX - box.left + 'px';
   r.style.top = e.clientY - box.top + 'px';
   tile.append(r);
   r.animate([{ transform: 'scale(.4)', opacity: 1 }, { transform: 'scale(16)', opacity: 0 }], { duration: 650, easing: 'ease-out' })
     .onfinish = () => r.remove();
-  tile.animate([{ transform: 'scale(.97)' }, { transform: 'scale(1.025)' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+  tile.animate([{ transform: 'scale(' + (1 - squash(tile)) + ')' }, { transform: 'scale(' + (1 + squash(tile) * .8) + ')' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
 }, true);
 
 // ---------- 5. BUTTONS AND BOXES ----------
+$('garminGo').onclick = $('stepsSync').onclick = syncGarmin;
+$('garminSetup').onclick = () => {
+  const r = relay();
+  $('relayUrl').value = r?.url || ''; $('relayPass').value = r?.pass || ''; $('garminProblem').textContent = '';
+  $('garminSheet').showModal();
+};
+$('makePass').onclick = () => {       // 25 random characters, without ones that look alike
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789', out = [];
+  while (out.length < 25) { const n = crypto.getRandomValues(new Uint8Array(1))[0]; if (n < 248) out.push(abc[n % 31]); }
+  $('relayPass').value = out.join('').match(/.{5}/g).join('-');
+};
+$('garminForm').onsubmit = e => {
+  e.preventDefault();
+  const url = $('relayUrl').value.trim().replace(/\/+$/, ''), pass = $('relayPass').value.trim(), old = relay();
+  const problem = !/^https:\/\/[a-z0-9.-]+\.workers\.dev$/i.test(url) ? 'The address should look like https://garmin-relay.yourname.workers.dev'
+    : pass.length < 20 ? 'The password needs at least 20 characters. Tap “Make a password” for a good one.' : /[^\x21-\x7e]/.test(pass) ? 'Use only letters, numbers and dashes in the password.' : '';
+  $('garminProblem').textContent = problem;
+  if (problem) return;
+  localStorage.setItem(RELAY, JSON.stringify(old?.url === url ? { ...old, pass } : { url, pass }));
+  $('garminSheet').close();
+  syncGarmin();
+};
 $('sheetGo').onclick = () => hasPass() ? readSheet() : signIn();
 $('sheetSetup').onclick = () => {
   $('clientId').value = s.sheet?.client || '';
@@ -725,23 +992,18 @@ $('sheetForm').onsubmit = e => {
 $('wp').onclick = () => addWater(.25);
 $('wp2').onclick = () => addWater(.5);
 $('wm').onclick = () => addWater(-.25);
-$('bookForm').onsubmit = e => {
-  e.preventDefault();
-  const text = $('bookTitle').value.trim();
-  if (!text) return $('bookTitle').focus();
-  s.books.push({ text, date: $('bookDate').value });
-  $('bookTitle').value = '';
-  $('bookDate').value = key(new Date());
-  change();
-};
 // Gym and distance go to the day chosen on Fitness, which is today unless you pick another
 const fitEntry = () => s.days[fitKey()] ||= {};
-$('gym').onclick = () => { fitEntry().gym = !fitEntry().gym; change(); };
+$('gym').onclick = () => {
+  const v = fitEntry(), on = dayView(fitKey()).gym;
+  v.gym = !on;
+  if (on && v.g?.gym) v.noGym = true; else delete v.noGym;      // remember if you've overruled Garmin
+  change();
+};
 $('km').onchange = e => { fitEntry().km = e.target.value; change(); };
 $('fitDate').onchange = e => setFitDay(e.target.value);
 $('prevDay').onclick = () => setFitDay(key(addDays(toDate(fitKey()), -1)));
 $('nextDay').onclick = () => setFitDay(key(addDays(toDate(fitKey()), 1)));
-for (const f of ['sleep', 'steps']) $(f).onchange = e => { today()[f] = e.target.value; change(); };
 for (const f of ['in', 'out']) $(f).onchange = e => { (s.money[month()] ||= {})[f] = e.target.value; change(); };
 document.querySelectorAll('form[data-l]').forEach(f => f.onsubmit = e => {
   e.preventDefault();
@@ -850,6 +1112,7 @@ function readBackup(text) {
     && [d.todos, d.goals, d.events, d.habits].every(l => Array.isArray(l) && l.every(obj))
     && [...d.todos, ...d.goals, ...d.events].every(x => typeof x.text === 'string' && day(x.date) && time(x.time))
     && (d.books === undefined || (Array.isArray(d.books) && d.books.every(b => obj(b) && typeof b.text === 'string' && b.date && day(b.date))))
+    && (d.quarterGoals === undefined || (Array.isArray(d.quarterGoals) && d.quarterGoals.every(g => obj(g) && goodGoal(g))))
     && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
   if (!good) throw new Error('Not a planner backup');
   if (d.sheet && !(typeof d.sheet.client === 'string' && typeof d.sheet.id === 'string')) delete d.sheet;
@@ -861,7 +1124,7 @@ $('restoreFile').onchange = async e => {
   let data;
   try { data = readBackup(await file.text()); } catch (err) { toast('That isn’t a planner backup. Nothing was changed.'); }
   e.target.value = '';
-  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ' and ' + plural(data.todos.length, 'to-do') + '.')) return;
+  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ' and ' + plural(data.quarterGoals.length, 'quarterly goal') + '.')) return;
   const before = s;
   const use = d => { s = d; applyTheme(); change(); };
   use(data);
@@ -988,9 +1251,10 @@ function toast(text, undo) {
   $('version').textContent = 'Planner ' + VERSION;
   showTab(tab);
   if (signedIn && hasPass()) readSheet();
+  autoGarmin();
 })();
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !document.body.classList.contains('wait')) render();
+  if (!document.hidden && !document.body.classList.contains('wait')) { render(); autoGarmin(); }
 });
 
 // ---------- 8. WORK OFFLINE ----------

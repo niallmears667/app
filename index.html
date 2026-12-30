@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04140d">
-<!-- Only this app's own code may run, and it may only talk to Google Sheets -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com; base-uri 'none'; form-action 'self'">
+<!-- Only this app's own code may run, and it may only talk to Google Sheets and your Garmin relay -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev; base-uri 'none'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -41,27 +41,20 @@
       <h2>Next 7 days <button class="add" data-add="tomorrow">+ Add</button></h2>
       <div id="upcoming"></div>
     </section>
-    <section class="tile deep tall">
+    <section class="tile deep full" id="stepsTile">
+      <h2>Steps today <button class="add" id="stepsSync">Update</button></h2>
+      <div class="big"><span id="stepsTotal">–</span><small> of 10,000</small></div>
+      <div class="track"><i id="stepsBar"></i></div>
+      <p id="stepsInfo"></p>
+    </section>
+    <section class="tile deep full" id="waterTile">
       <h2>Water</h2>
-      <div class="big"><span id="water">0</span><small> of 3 litres</small></div>
-      <div class="glass"><i id="fill"></i></div>
+      <div class="level"><div class="big"><span id="water">0</span><small> of 3 litres</small></div><div class="glass"><i id="fill"></i></div></div>
       <div class="row">
         <button id="wm" aria-label="Remove 250 millilitres">−</button>
         <button id="wp" class="primary grow" aria-label="Add 250 millilitres">+ 250 ml</button>
-      </div>
-      <div class="row">
         <button id="wp2" class="grow" aria-label="Add 500 millilitres">+ 500 ml</button>
       </div>
-    </section>
-    <section class="tile">
-      <h2><label for="sleep">Sleep</label></h2>
-      <div class="field"><input id="sleep" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"><small>hours</small></div>
-      <p id="sleepAvg"></p>
-    </section>
-    <section class="tile">
-      <h2><label for="steps">Steps</label></h2>
-      <div class="field"><input id="steps" type="number" min="0" inputmode="numeric" placeholder="0"></div>
-      <p id="stepsAvg"></p>
     </section>
     <section class="tile lit full">
       <h2>Top 3 today <span id="topCount"></span></h2>
@@ -119,6 +112,7 @@
     <section class="tile">
       <h2><label for="km" id="kmLabel">Run today</label></h2>
       <div class="field"><input id="km" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0"><small>km</small></div>
+      <p id="kmNote"></p>
     </section>
     <section class="tile deep full" id="runChartTile">
       <h2>Running, last 8 weeks</h2>
@@ -131,6 +125,11 @@
     <section class="tile deep full" id="sleepChartTile">
       <h2>Sleep, last 14 days</h2>
       <div id="sleepChart"></div>
+    </section>
+    <section class="tile full">
+      <h2>Garmin</h2>
+      <p id="garminNote" role="status"></p>
+      <div class="row"><button id="garminGo" class="primary grow">Update</button><button id="garminSetup" class="grow">Set up</button></div>
     </section>
   </div>
 
@@ -158,28 +157,12 @@
 
   <!-- 2027 -->
   <div class="view" id="view-2027" hidden>
-    <section class="tile deep full">
-      <h2>Life balance <span id="balanceMonth"></span></h2>
-      <svg id="radar" viewBox="0 0 360 300" role="img"></svg>
-      <div class="legend" id="balanceLegend"><span style="--c:var(--glow)">This month</span><span class="dash">Last month</span></div>
-      <p id="balanceNote"></p>
-      <div class="scores" id="scores"></div>
-    </section>
-    <section class="tile deep wide">
-      <h2>2027 goals <span id="goalsCount"></span></h2>
-      <ul id="goals"></ul>
-      <form data-l="goals"><input placeholder="Add a goal" aria-label="New goal" enterkeyhint="done"><button class="primary">Add</button></form>
-    </section>
-    <section class="tile deep full">
-      <h2>Books read in 2027</h2>
-      <div class="big" id="booksCount">0</div>
-      <p id="booksNote"></p>
-      <ul id="books"></ul>
-      <form id="bookForm">
-        <input id="bookTitle" placeholder="Book title" aria-label="Book title" autocomplete="off" enterkeyhint="done">
-        <label>Finished<input id="bookDate" type="date" required></label>
-        <button class="primary">Add</button>
-      </form>
+    <section class="tile deep full" id="quarterTile">
+      <h2>Quarterly goals <button class="add" id="addGoal">+ Goal</button></h2>
+      <div id="quarters" role="group" aria-label="Quarter"></div>
+      <h3><span id="quarterDates"></span><span id="quarterCount"></span></h3>
+      <p id="yearNote">Added up from Q1 to Q4. Goals with the same name are joined. To add progress, open the quarter.</p>
+      <ul id="quarterGoals"></ul>
     </section>
     <section class="tile full">
       <h2>Backup</h2>
@@ -231,6 +214,56 @@
   </form>
 </dialog>
 
+<!-- Adding or editing a quarterly goal -->
+<dialog id="goalSheet" aria-labelledby="goalHead">
+  <form id="goalForm">
+    <h2 id="goalHead">Add a goal</h2>
+    <label>Name<input id="goalName" required autocomplete="off"></label>
+    <div class="pair">
+      <label>Quarter<select id="goalQuarter"><option value="1">Q1</option><option value="2">Q2</option><option value="3">Q3</option><option value="4">Q4</option><option value="all">Every quarter</option></select></label>
+      <label>Type<select id="goalType">
+        <option value="number">Number</option><option value="km">Km</option><option value="time">Time length</option>
+        <option value="money">Money (£)</option><option value="percent">Percentage</option><option value="yesno">Yes / no</option>
+      </select></label>
+    </div>
+    <p id="quarterHint"></p>
+    <p id="typeLocked"></p>
+    <div id="targetBox"><span class="cap">Target</span><div class="amounts" id="goalTarget"></div></div>
+    <div id="modeBox" role="radiogroup" aria-label="How progress counts"><span class="cap">Progress</span><div class="kinds">
+      <label><input type="radio" name="mode" value="sum" checked><span>Adds up</span></label>
+      <label><input type="radio" name="mode" value="latest"><span>Latest value</span></label>
+    </div></div>
+    <div id="betterBox" role="radiogroup" aria-label="Which is better"><span class="cap">Better</span><div class="kinds">
+      <label><input type="radio" name="better" value="higher" checked><span>Higher</span></label>
+      <label><input type="radio" name="better" value="lower"><span>Lower</span></label>
+    </div></div>
+    <p id="goalHint"></p>
+    <p id="goalProblem" class="problem" role="alert"></p>
+    <div class="row">
+      <button type="button" id="goalDelete">Delete</button>
+      <button type="button" id="goalCancel">Cancel</button>
+      <button class="primary grow">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Adding progress to a quarterly goal -->
+<dialog id="progressSheet" aria-labelledby="progressHead">
+  <form id="progressForm">
+    <h2 id="progressHead"></h2>
+    <div><span class="cap" id="progressLabel"></span><div class="amounts" id="progressAmount"></div></div>
+    <label>Date<input id="progressDate" type="date"></label>
+    <p id="progressHint" class="problem"></p>
+    <p id="progressProblem" class="problem" role="alert"></p>
+    <div class="row">
+      <button type="button" id="progressCancel">Cancel</button>
+      <button class="primary grow">Add</button>
+    </div>
+  </form>
+  <h3 id="entriesHead">Entries so far</h3>
+  <ul id="entries"></ul>
+</dialog>
+
 <!-- Colour picker -->
 <dialog id="colourSheet" aria-labelledby="colourTitle">
   <h2 id="colourTitle">Background colour</h2>
@@ -248,6 +281,18 @@
     <label>This app’s address, to paste into Google<input id="redirect" readonly></label>
     <p id="sheetProblem" role="alert"></p>
     <div class="row"><button type="button" id="copyRedirect">Copy address</button><button class="primary grow">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Garmin relay set-up. Kept on this device only -->
+<dialog id="garminSheet" aria-labelledby="garminHead">
+  <form id="garminForm">
+    <h2 id="garminHead">Connect your Garmin relay</h2>
+    <label>Relay address<input id="relayUrl" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="https://….workers.dev"></label>
+    <label>Relay password<input id="relayPass" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <p>This is the password you make up for the relay. Never put your Garmin key here.</p>
+    <p id="garminProblem" class="problem" role="alert"></p>
+    <div class="row"><button type="button" id="makePass">Make a password</button><button class="primary grow">Save</button></div>
   </form>
 </dialog>
 
