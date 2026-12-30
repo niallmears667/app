@@ -1,3 +1,5 @@
+const VERSION = 'v1.20';
+
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
 const $ = id => document.getElementById(id);
@@ -460,6 +462,130 @@ function drawBooks() {
   }));
 }
 
+// ---- Profit from the Google Sheet "Watches", tab "Summary 2027" ----
+// Read-only. One row per month: Jan 2027 | Spent | Sales | Cash profit
+const TAB = 'Summary 2027', PROFIT = 'cash profit';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SAVED = 'planner2027-sheet';    // the last figures read, kept on this device and left out of backups
+let sheetError = '', reading = false, token = null;       // token: Google's 1-hour pass, never saved
+const appAddress = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const cash = n => (n < 0 ? '-' : '') + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const thisSheetMonth = () => MONTHS[new Date().getMonth()] + ' ' + new Date().getFullYear();
+const tidy = x => String(x ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+function savedFigures() {
+  try { const f = JSON.parse(localStorage.getItem(SAVED)); return f && f.id === s.sheet?.id ? f : null; } catch (e) { return null; }
+}
+
+// Turns a cell into a number, or null if it isn't one. An empty cell is never treated as 0.
+function toNumber(x) {
+  if (typeof x === 'number') return x;
+  const t = String(x ?? '').replace(/[£$€,\s]/g, ''), m = t.match(/^(\()?([-−]?)(\d+(?:\.\d+)?|\.\d+)(\))?$/);
+  return m && !!m[1] === !!m[4] ? (m[1] || m[2] ? -m[3] : +m[3]) : null;
+}
+// Finds the "Cash profit" column and the month rows, wherever they start
+function findProfits(rows) {
+  const top = rows.findIndex(r => r.some(x => tidy(x) === PROFIT));
+  if (top < 0) throw new Error('There’s no “Cash profit” heading in the “' + TAB + '” tab.');
+  const heads = rows[top].map(tidy), col = heads.indexOf(PROFIT), months = {};
+  if (heads.lastIndexOf(PROFIT) !== col) throw new Error('There’s more than one “Cash profit” heading, so I can’t tell which to use.');
+  for (const row of rows.slice(top + 1)) {
+    const name = row.slice(0, col).map(tidy).map(x => MONTHS.find(m => x === (m + ' 2027').toLowerCase())).find(Boolean);
+    if (!name) continue;
+    if (name in months) throw new Error('“' + name + ' 2027” appears twice, so I can’t tell which to use.');
+    const cell = row[col];
+    if (typeof cell === 'string' && cell.trim() && toNumber(cell) === null) months[name] = 'bad';
+    else months[name] = toNumber(cell);
+  }
+  if (!Object.keys(months).length) throw new Error('I couldn’t find any months written like “Jan 2027”.');
+  return months;
+}
+
+async function askGoogle(path) {
+  let r;
+  try { r = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(s.sheet.id) + path, { headers: { Authorization: 'Bearer ' + token.value }, cache: 'no-store', credentials: 'omit' }); }
+  catch (e) { throw new Error('No connection to Google. Check you’re online.'); }
+  if (r.ok) return r.json();
+  const why = JSON.stringify(await r.json().catch(() => ''));
+  if (r.status === 401) { token = null; throw new Error('Your Google sign-in has run out. Tap “Sign in and update”.'); }
+  throw new Error(/SERVICE_DISABLED|has not been used|is disabled/.test(why) ? 'The Google Sheets API isn’t switched on in your Google project.'
+    : r.status === 403 ? 'This Google account isn’t allowed to open the sheet.'
+    : r.status === 404 ? 'No sheet was found at the link you saved.'
+    : r.status === 429 ? 'Google is busy. Try again in a minute.'
+    : /not supported for this document/.test(why) ? 'This is an Excel file. Open it in Google Sheets and choose File, Save as Google Sheets.'
+    : 'Google returned an error (' + r.status + ').');
+}
+async function readSheet() {
+  if (reading) return;
+  reading = true; sheetError = ''; render();
+  try {
+    const info = await askGoogle('?fields=sheets.properties.title');
+    const tabName = (info.sheets || []).map(x => x.properties.title).find(x => tidy(x) === tidy(TAB));
+    if (!tabName) throw new Error('This sheet has no tab called “' + TAB + '”.');
+    const range = encodeURIComponent("'" + tabName.replace(/'/g, "''") + "'");
+    const got = await askGoogle('/values/' + range + '?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
+    const figures = { id: s.sheet.id, at: Date.now(), months: findProfits(got.values || []) };
+    try { localStorage.setItem(SAVED, JSON.stringify(figures)); } catch (e) { throw new Error('This device couldn’t save the figures.'); }
+  } catch (e) { sheetError = e.message; }
+  reading = false; render();
+}
+
+// What to show: { value } for a real figure, otherwise { words } saying why there isn't one
+function sheetView() {
+  const now = new Date(), name = thisSheetMonth(), f = savedFigures();
+  if (!s.sheet) return { words: 'Sheet not connected', note: 'Tap “Set up” to connect “Watches”.' };
+  if (reading) return { words: 'Reading your sheet…', note: '' };
+  const v = f && now.getFullYear() === 2027 ? f.months[MONTHS[now.getMonth()]] : undefined;
+  const when = f && 'Read from Watches on ' + new Date(f.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.';
+  if (sheetError) return { words: 'Couldn’t read your sheet', note: sheetError + (typeof v === 'number' ? '\nLast figure for ' + name + ': ' + cash(v) + '. ' + when : '') };
+  if (!f) return { words: 'Not read yet', note: 'Sign in with Google to read it.' };
+  if (now.getFullYear() < 2027) return { words: 'Starts in January', note: 'Your sheet is connected: ' + plural(Object.keys(f.months).length, 'month') + ' found. ' + when };
+  if (v === undefined) return { words: 'No row for ' + name, note: when };
+  if (v === 'bad') return { words: 'Couldn’t read ' + name, note: 'Its “Cash profit” cell isn’t a number. ' + when };
+  if (v === null) return { words: 'Nothing entered yet', note: 'The “Cash profit” cell for ' + name + ' is empty. ' + when };
+  const total = Object.values(f.months).reduce((a, x) => a + (typeof x === 'number' ? x : 0), 0), bad = Object.values(f.months).includes('bad');
+  return { value: v, note: 'Total for 2027: ' + (bad ? 'one or more months couldn’t be read' : cash(total)) + '\n' + when };
+}
+function sheetHeadline() {
+  const v = sheetView().value;
+  return v === undefined ? (sheetError ? 'Sheet couldn’t be read.' : 'No profit figure yet.') : v === 0 ? 'Even so far.' : (v > 0 ? 'Up ' : 'Down ') + cash(Math.abs(v)) + ' so far.';
+}
+function drawSheet() {
+  const v = sheetView();
+  $('profit').className = 'big' + (v.value === undefined ? ' words' : '');
+  $('profit').textContent = v.value === undefined ? v.words : cash(v.value);
+  $('year').textContent = v.note;
+  $('sheetGo').hidden = !s.sheet;
+  $('sheetGo').disabled = reading;
+  $('sheetGo').textContent = hasPass() ? 'Update' : 'Sign in and update';
+  $('sheetSetup').textContent = s.sheet ? 'Settings' : 'Set up';
+}
+
+// Signing in: leave for Google's own page, then come back with a 1-hour, read-only pass
+const hasPass = () => !!token && token.until > Date.now();
+function signIn() {
+  if (!isSecureContext) { sheetError = 'Google sign-in only works at your https address, not this test address.'; return render(); }
+  if (!navigator.onLine) { sheetError = 'You’re offline.'; return render(); }
+  const state = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem('planner-signin', state);
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: s.sheet.client, redirect_uri: appAddress(), response_type: 'token', scope: SCOPE, state }));
+}
+const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+// Coming back from Google: take the pass out of the address bar straight away
+function backFromGoogle() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (!p.has('access_token') && !p.has('error')) return false;
+  history.replaceState(null, '', '#money');
+  let expected = null;
+  try { expected = localStorage.getItem('planner-signin'); localStorage.removeItem('planner-signin'); } catch (e) {}
+  if (!expected || p.get('state') !== expected) sheetError = 'That sign-in didn’t start here, so it was ignored. Please try again.';
+  else if (p.has('error')) sheetError = p.get('error') === 'access_denied' ? 'Google sign-in was cancelled.' : 'Google sign-in failed (' + p.get('error') + ').';
+  else if (!(p.get('scope') || '').split(' ').includes(SCOPE)) sheetError = 'Permission to view your sheets wasn’t ticked. Sign in again and tick it.';
+  else token = { value: p.get('access_token'), until: Date.now() + (+p.get('expires_in') || 3600) * 1000 - 60000 };
+  return true;
+}
+const signedIn = backFromGoogle();
+
 // ---- Colours ----
 const THEMES = { Green: [150, 1], Teal: [180, 1], Blue: [212, 1], Purple: [268, .9], Pink: [328, .85], Red: [2, .8], Amber: [32, .85], Grey: [150, .08] };
 function applyTheme() {
@@ -510,13 +636,7 @@ function render() {
   $('sleepAvg').textContent = sleep.length ? 'Week average ' + avg(sleep).toFixed(1) + ' h' : 'From your watch';
   $('stepsAvg').textContent = steps.length ? 'Week average ' + Math.round(avg(steps)).toLocaleString('en-GB') : 'From your watch';
 
-  // Money
-  const net = o => (+o.in || 0) - (+o.out || 0), year = String(now.getFullYear());
-  const total = Object.entries(s.money).filter(([k]) => k.startsWith(year)).reduce((a, [, v]) => a + net(v), 0);
-  $('profit').textContent = net(m).toFixed(2);
-  $('year').textContent = 'Total for ' + year + ': ' + total.toFixed(2);
-
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawGoals(); drawFitness(); drawCharts(); drawRadar(); drawBooks(); drawBackup();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawGoals(); drawFitness(); drawCharts(); drawRadar(); drawBooks(); drawBackup(); drawSheet();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -528,7 +648,7 @@ function render() {
     today: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', plural(eventsOn(key(now)).length, 'event') + ', ' + plural(todaysTodos().filter(t => !t.done).length, 'to-do') + ' left today.'],
     week: [short(w[0]) + ' to ' + short(w[6]) + '.', plural(w.reduce((n, d) => n + eventsOn(key(d)).length, 0), 'event') + ', ' + plural(w.reduce((n, d) => n + todosOn(key(d)).length, 0), 'to-do') + '.'],
     fitness: [plural(gym, 'gym session') + '.', km.toFixed(1) + ' km run this week.'],
-    money: [now.toLocaleDateString('en-GB', { month: 'long' }) + '.', net(m) === 0 ? 'Even so far.' : (net(m) > 0 ? 'Up ' : 'Down ') + Math.abs(net(m)).toFixed(2) + ' so far.'],
+    money: [now.toLocaleDateString('en-GB', { month: 'long' }) + '.', sheetHeadline()],
     2027: [toGo > 0 ? plural(toGo, 'day') + ' until 2027.' : left >= 0 ? plural(left, 'day') + ' left in 2027.' : '2027 is complete.',
       s.goals.length ? s.goals.filter(g => g.done).length + ' of ' + plural(s.goals.length, 'goal') + ' done.' : 'Set your first goal.']
   };
@@ -575,6 +695,33 @@ document.addEventListener('click', e => {
 }, true);
 
 // ---------- 5. BUTTONS AND BOXES ----------
+$('sheetGo').onclick = () => hasPass() ? readSheet() : signIn();
+$('sheetSetup').onclick = () => {
+  $('clientId').value = s.sheet?.client || '';
+  $('sheetLink').value = s.sheet ? 'https://docs.google.com/spreadsheets/d/' + s.sheet.id : '';
+  $('redirect').value = appAddress();
+  $('sheetProblem').textContent = isSecureContext ? '' : 'Do this in the installed app. Sign-in can’t work at this test address.';
+  $('sheetSheet').showModal();
+};
+$('copyRedirect').onclick = async () => {
+  $('redirect').select();
+  try { await navigator.clipboard.writeText($('redirect').value); $('copyRedirect').textContent = 'Copied'; }
+  catch (e) { $('sheetProblem').textContent = 'Couldn’t copy. Press and hold the address to copy it.'; }
+};
+$('sheetForm').onsubmit = e => {
+  e.preventDefault();
+  const client = $('clientId').value.trim(), id = $('sheetLink').value.match(/\/spreadsheets\/d\/([\w-]{20,})/)?.[1];
+  const problem = /^GOCSPX/i.test(client) ? 'That’s the client secret. Don’t use it anywhere. The client ID ends in .apps.googleusercontent.com.'
+    : !/^[\w-]+\.apps\.googleusercontent\.com$/.test(client) ? 'The client ID should end in .apps.googleusercontent.com.'
+    : !id ? 'Paste the full link to your sheet, starting with https://docs.google.com/spreadsheets/d/' : '';
+  $('sheetProblem').textContent = problem;
+  if (problem) return;
+  if (client !== s.sheet?.client) token = null;
+  s.sheet = { client, id };
+  sheetError = '';
+  $('sheetSheet').close();
+  change();
+};
 $('wp').onclick = () => addWater(.25);
 $('wp2').onclick = () => addWater(.5);
 $('wm').onclick = () => addWater(-.25);
@@ -705,6 +852,7 @@ function readBackup(text) {
     && (d.books === undefined || (Array.isArray(d.books) && d.books.every(b => obj(b) && typeof b.text === 'string' && b.date && day(b.date))))
     && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
   if (!good) throw new Error('Not a planner backup');
+  if (d.sheet && !(typeof d.sheet.client === 'string' && typeof d.sheet.id === 'string')) delete d.sheet;
   return { ...blank(), ...d, theme: { ...blank().theme, ...(obj(d.theme) ? d.theme : {}) } };
 }
 $('restoreFile').onchange = async e => {
@@ -837,7 +985,9 @@ function toast(text, undo) {
   $('status').textContent = note;
   document.body.classList.remove('wait');
   applyTheme();
+  $('version').textContent = 'Planner ' + VERSION;
   showTab(tab);
+  if (signedIn && hasPass()) readSheet();
 })();
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !document.body.classList.contains('wait')) render();

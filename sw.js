@@ -16,13 +16,14 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // leave other websites alone
   const page = e.request.mode === 'navigate';
-  const fresh = fetch(page ? url.href : e.request, { cache: 'no-cache' }).then(async r => {
-    if (r.ok) await (await caches.open(CACHE)).put(e.request, r.clone());
+  const name = url.origin + url.pathname;      // never store anything after ? or #
+  const fresh = fetch(page ? name : e.request, { cache: 'no-cache' }).then(async r => {
+    if (r.ok) await (await caches.open(CACHE)).put(name, r.clone());
     return r;
   });
   e.waitUntil(fresh.catch(() => {}));
   const saved = async () => {
-    const hit = await caches.match(e.request, { ignoreSearch: true }) || (page && await caches.match('./'));
+    const hit = await caches.match(name) || (page && await caches.match('./'));
     return hit || fresh;
   };
   const slow = new Promise(done => setTimeout(done, 3000)).then(saved);

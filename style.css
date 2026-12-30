@@ -185,6 +185,12 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 #week button:disabled{opacity:.4;cursor:default}
 .past-day{color:#ffd48a}
 
+#profit.words{font-size:1.5rem;font-weight:500;line-height:1.2}
+#year{white-space:pre-line}
+.lit .row button:not(.primary){border-color:hsl(var(--h) calc(78%*var(--sat)) 11%/.35);background:hsl(var(--h) calc(78%*var(--sat)) 11%/.08)}
+#sheetProblem{color:#ffd48a}#sheetProblem:empty{display:none}
+#version{text-align:center;font-size:.75rem;margin-top:4px}
+
 /* Books */
 #books{margin-top:8px}
 #books .on{color:var(--soft);font-size:.85rem;white-space:nowrap}
