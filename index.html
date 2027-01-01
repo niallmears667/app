@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#04140d">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.10">
+<meta name="planner-version" content="v2.11">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -419,11 +419,12 @@
     <div id="gymPick"><div id="pickParts" class="parts" role="group" aria-label="Body part"></div><ul id="pickList"></ul></div>
   </div>
   <div id="gymPad">
-    <button id="gymSwap"><b id="gymName"></b><small>Change</small></button>
+    <b id="gymName"></b>
     <div class="dial" id="kgBox"><button id="kgLess" aria-label="2.5 kilograms less">−</button><label><input id="setKg" type="number" min="0" step="any" inputmode="decimal" placeholder="0">kg</label><button id="kgMore" aria-label="2.5 kilograms more">+</button></div>
     <div class="dial"><button id="repsLess" aria-label="One rep less">−</button><label><input id="setReps" type="number" min="0" step="1" inputmode="numeric" placeholder="0">reps</label><button id="repsMore" aria-label="One rep more">+</button></div>
     <p id="gymProblem" class="problem" role="alert"></p>
     <div class="row"><button id="setCancel">Cancel</button><button id="setLog" class="primary grow"></button></div>
+    <button id="gymSwap">Next exercise<span aria-hidden="true"> ›</span></button>
   </div>
   <div id="partsPad"><button id="partsGo" class="primary"></button></div>
   <form id="pickForm">

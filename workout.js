@@ -1,4 +1,4 @@
-// ---------- WORKOUT LOG AND PROGRESS. v2.10 ----------
+// ---------- WORKOUT LOG AND PROGRESS. v2.11 ----------
 // A workout looks like { date, start, end, parts: ['Chest'], sets: [{ x: exercise id, kg, reps }] }. No "end" means it's still going.
 // An exercise looks like { name, part, body }. body: true means bodyweight, so only reps are logged
 const PARTS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
@@ -195,7 +195,7 @@ function drawGym() {
 
   $('gymName').textContent = x.name;
   $('kgBox').hidden = !!x.body;
-  $('setCancel').hidden = !editSet;
+  $('setCancel').hidden = !editSet; $('gymSwap').hidden = !!editSet;
   drawLogButton();
 }
 // These two change by themselves, so they're updated alone. Redrawing the list could lose a tap
@@ -225,7 +225,8 @@ function drawPicker() {
   const rows = exerciseList(partG, find);
   $('pickList').replaceChildren(...rows.map(({ x, words }) => {
     const li = el('li'), b = btn('item', x.name, '', () => chooseExercise(x.id ? x : exerciseFor(x.name, x.body, x.part)));
-    b.append(el('small', '', words));
+    const here = x.id ? setsOf(gymW, x.id).length : 0;
+    b.append(el('small', '', here ? '✓ ' + plural(here, 'set') + ' done in this workout' : words));
     li.append(b);
     return li;
   }));

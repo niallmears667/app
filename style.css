@@ -3,7 +3,7 @@
    The palette button in the app changes these four numbers. */
 :root{
   color-scheme:dark;
-  --version:"v2.10";
+  --version:"v2.11";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
@@ -246,8 +246,8 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 #partList li+li{border-top:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.16)}#partList .item{min-height:54px;font-weight:600;padding-left:8px}#partList small{display:block}
 #partList li:has([aria-pressed=true]){border-radius:12px;background:hsl(var(--h) calc(100%*var(--sat)) 77%/.17);box-shadow:inset 0 0 0 1px var(--edge)}
 #progTile{scroll-margin-top:12px}#progTile h3{margin:0 0 4px;align-items:center;min-height:44px;color:var(--ink);font-size:1.15rem}#progTile h3 b{min-width:0;overflow-wrap:anywhere}#recentHead{margin-top:0}
-#partChoices{display:grid;grid-template-columns:1fr 1fr;gap:10px}#partChoices button{min-height:84px;font-size:1.1rem}
-#gymParts{min-height:100%;display:flex;flex-direction:column;justify-content:flex-end}
+#partChoices{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:10px}#partChoices button{min-height:72px;font-size:1.15rem}
+#gymParts{min-height:100%;display:flex;flex-direction:column}#gymParts h3{margin-top:0}
 #pickParts{margin-top:0;position:sticky;top:-12px;z-index:1;padding:12px 0 8px;margin:-12px 0 0;background:hsl(var(--h) calc(67%*var(--sat)) 12%)}
 #partsGo{width:100%;min-height:64px;font-size:1.1rem}
 #partList .chev,#workoutList .chev{padding-right:8px}
@@ -272,7 +272,7 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 #gymMore summary::after,#progBody summary::after{content:"▾";margin-left:8px}details[open]>summary::after{transform:rotate(180deg)}
 #gymMore{margin-top:18px;font-size:.9rem;color:var(--soft)}#gymMore summary,#progBody summary{min-height:44px;display:flex;align-items:center;cursor:pointer}#gymMore button{width:100%;margin-top:10px;color:var(--ink)}
 #gymPad,#pickForm,#partsPad{padding:10px 14px calc(env(safe-area-inset-bottom) + 12px);border-top:1.5px solid var(--edge);background:hsl(var(--h) calc(70%*var(--sat)) 9%);display:flex;flex-direction:column;gap:8px}
-#gymSwap{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;text-align:left}#gymSwap b{overflow-wrap:anywhere}
+#gymSwap{min-height:54px;font-size:1.05rem;border:1.5px solid var(--glow)}#gymName{font-size:1.1rem;overflow-wrap:anywhere}
 .dial{display:grid;grid-template-columns:72px 1fr 72px;gap:8px}
 .dial button{min-height:60px;font-size:1.7rem;font-weight:400;padding:0;user-select:none;-webkit-user-select:none}
 .dial label{flex-direction:row;align-items:center;justify-content:center;gap:6px;font-size:1rem}
@@ -281,7 +281,7 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 #pickForm input#pickName{flex:1;min-height:54px}#pickNew{display:flex;flex-direction:column;gap:6px}#pickAdd{min-height:54px;overflow-wrap:anywhere}
 #gymSheet #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 76px)}
 @media(min-width:700px){#gymSheet{width:480px;height:min(100dvh - 40px,860px);margin:auto;border:1.5px solid var(--edge);border-radius:24px}}
-@media(max-height:640px){.dial button,.dial input{min-height:50px}#setLog,#setCancel{min-height:54px}}
+@media(max-height:640px){.dial button,.dial input{min-height:50px}#setLog,#setCancel{min-height:52px}#gymSwap{min-height:46px}#gymPad{gap:6px}}
 
 /* Muscles */
 #fitTabs,#ranges{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}#ranges{margin-bottom:10px}#ranges button{padding:0 6px;font-size:.9rem}
