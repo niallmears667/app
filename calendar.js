@@ -1,4 +1,4 @@
-// ---------- YOUR PHONE'S CALENDAR, READ-ONLY. v2.40 ----------
+// ---------- YOUR PHONE'S CALENDAR, READ-ONLY. v2.42 ----------
 // Your calendar's private link lives in your Cloudflare relay. The relay passes the calendar on, and it's read here.
 // Only titles, dates and times are kept, on this device only: never in backups, sync or the code.
 const PHONE = 'planner2027-phone-calendar';
@@ -174,9 +174,7 @@ function readCalendar(text, from, to) {
 // ---- The Garmin and calendar boxes on the 2027 page ----
 function drawConnections() {
   const r = relay(), p = phoneCalendar(), when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('garminNote2').textContent = $('garminNote').textContent;
   $('garminState').textContent = !r ? '' : garminError ? 'Problem' : r.at ? 'Connected' : '';
-  $('garminGo2').hidden = !r; $('garminGo2').disabled = syncing; $('garminSetup2').textContent = r ? 'Settings' : 'Set up';
   const coming = [...phoneDays].reduce((n, [k, l]) => n + (k >= key(new Date()) ? l.length : 0), 0);
   $('phoneState').textContent = phoneError ? 'Problem' : p?.on ? 'Connected' : '';
   $('phoneNote').textContent = phoneBusy ? 'Updating…' : phoneError ? phoneError + (p?.at ? ' Showing what was read on ' + when(p.at) + '.' : '')
@@ -187,8 +185,6 @@ function drawConnections() {
 }
 function connectionButtons() {
   loadPhoneDays();
-  $('garminGo2').onclick = syncGarmin;
-  $('garminSetup2').onclick = () => $('garminSetup').click();
   $('phoneGo').onclick = () => relay() ? syncPhone() : $('garminSetup').click();
   $('phoneOff').onclick = () => { if (confirm('Stop showing your phone’s calendar on this device?')) { localStorage.removeItem(PHONE); phoneError = ''; loadPhoneDays(); render(); } };
 }

@@ -1,4 +1,4 @@
-const VERSION = 'v2.40';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.42';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -291,14 +291,10 @@ function drawWeek() {
   const nowKey = key(new Date());
   $('thisWeek').textContent = weekOffset ? 'Back to this week' : 'This week';
   $('days').replaceChildren(...weekDates(weekOffset).map(d => {
-    const k = key(d), v = dayView(k), bits = [], items = dayItems(k);
-    if (v.gym) bits.push('Gym');
-    if (v.km > 0) bits.push(v.km + ' km run');
-    if (v.sleep) bits.push(v.sleep + ' h sleep');
-    if (litres(v)) bits.push(litres(v) + ' L water');
+    const k = key(d), items = dayItems(k);
     const li = el('li', k === nowKey ? 'now' : ''), body = el('div', 'body');
-    if (bits.length || !items.length) body.append(el('div', 'log', bits.join(', ') || '–'));
-    if (items.length) { const ul = el('ul'); ul.append(...items); body.append(ul); }
+    if (!items.length) body.append(el('div', 'log', '–'));
+    else { const ul = el('ul'); ul.append(...items); body.append(ul); }
     const label = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     li.append(el('b', '', d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })), body, btn('del', '+', 'Add to ' + label, () => openSheet('event', null, k)));
     return li;
@@ -315,7 +311,7 @@ function drawSteps() {
   $('stepsBar').style.width = known ? Math.min(n / STEP_GOAL, 1) * 100 + '%' : '0';
   const at = r?.at && new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   $('stepsInfo').textContent = (!known ? 'No steps yet today.' : n >= STEP_GOAL ? 'Goal reached.' : num(STEP_GOAL - n) + ' to go.')
-    + (syncing ? ' Updating…' : garminError ? ' ' + garminError : !r ? ' Connect Garmin at the bottom of Fitness.' : !known ? '' : !fromGarmin ? ' Typed in earlier. Tap Update for Garmin’s figure.' : at ? ' From Garmin at ' + at + '.' : '');
+    + (syncing ? ' Updating…' : garminError ? ' ' + garminError : !r ? ' Connect Garmin on the 2027 page.' : !known ? '' : !fromGarmin ? ' Typed in earlier. Tap Update for Garmin’s figure.' : at ? ' From Garmin at ' + at + '.' : '');
   $('stepsSync').hidden = !r;
   $('stepsSync').disabled = syncing;
 }
