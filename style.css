@@ -3,10 +3,10 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v2.42";
+  --version:"v2.50";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
-  --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
+  --sales:#35c98f; --spent:repeating-linear-gradient(135deg,#d6ece1 0 3px,#3f6b57 3px 6px); --made:#fff;      /* money chart: plain, striped and white, so it never relies on colour alone */
   --bg:hsl(var(--bh) calc(67%*var(--bsat)) 5%);
   --ink:hsl(var(--h) calc(100%*var(--sat)) 97%);
   --soft:hsl(var(--h) calc(35%*var(--sat)) 82%);
@@ -342,7 +342,11 @@ textarea{font:13px/1.4 ui-monospace,Consolas,Menlo,monospace;color:var(--ink);wi
 .bars button[aria-pressed=true]{background:hsl(var(--h) calc(60%*var(--sat)) 80%/.14);color:inherit}
 .bars i{flex:1;max-width:22px;border-radius:4px 4px 0 0;background:linear-gradient(hsl(var(--h) calc(100%*var(--sat)) 93%),hsl(var(--h) calc(75%*var(--sat)) 66%));opacity:.72;transform-origin:bottom}
 .bars [aria-pressed=true] i{opacity:1}
-.bars i.in{background:var(--money-in);opacity:1}.bars i.out{background:var(--money-out);opacity:1}
+.bars.money button{align-items:stretch;gap:1px;padding:0 1px;min-width:0}.bars.money span{flex:1;position:relative;max-width:16px;min-width:0}.bars.money i{position:absolute;left:0;right:0;max-width:none;border-radius:3px 3px 0 0}.bars.money i.loss{border-radius:0 0 3px 3px}
+.bars.money i.spent,.money-read .spent::before{background:var(--spent)!important;opacity:1!important}.bars.money i.sales,.money-read .sales::before{background:var(--sales)!important;opacity:1!important}.bars.money i.months,.money-read .months::before{background:var(--made)!important;opacity:1!important}
+#moneyChart .plot{height:210px}.plot .zero{background:hsl(0 0% 100%/.55)!important}
+.money-read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px}.money-read b{grid-column:1/-1;font-size:.9rem}.money-read span{display:grid;grid-template-columns:12px 1fr;column-gap:6px;align-items:center}.money-read span::before{content:"";width:12px;height:12px;border-radius:3px}.money-read strong{grid-column:1/-1;font-size:clamp(.82rem,4.2vw,1.15rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#moneyTable{width:100%;border-collapse:collapse;font-size:.88rem;font-variant-numeric:tabular-nums}#moneyTable th,#moneyTable td{padding:8px 0;text-align:right;font-weight:500}#moneyTable th:first-child{text-align:left}#moneyTable thead th{color:var(--soft);font-size:.8rem}#moneyTable tr+tr,#moneyTable tfoot tr{border-top:1px solid hsl(0 0% 100%/.14)}#moneyTable tfoot :is(th,td){font-weight:700}@media(max-width:359px){#moneyTable{font-size:.76rem}}#moneyMore{margin-top:12px}#moneyMore summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:.9rem}#moneyMore summary::after{content:"▾";margin-left:8px}
 .grow-in i{animation:growbar .5s ease-out backwards}
 @keyframes growbar{from{transform:scaleY(0)}}
 .xaxis{display:flex;padding-left:38px;margin-top:4px;font-size:.68rem;color:var(--soft)}
@@ -442,8 +446,7 @@ dialog input::-webkit-date-and-time-value{text-align:left}
    theme.js works out --glow, --hot and the rest from one colour */
 @font-face{font-family:"Barlow Condensed";src:url(fonts/barlow-condensed-700.woff2) format("woff2");font-weight:700;font-display:swap}
 :root[data-look=dark]{
-  --bg:#090605; --ink:#fff; --money-in:linear-gradient(var(--glow),var(--hot));
-  --money-out:repeating-linear-gradient(135deg,#e9e4e1 0 3px,#6b6461 3px 6px);      /* striped, so the two never rely on colour alone */
+  --bg:#090605; --ink:#fff; --sales:linear-gradient(var(--glow),var(--hot)); --spent:repeating-linear-gradient(135deg,#cfc7c2 0 3px,#4d4643 3px 6px);
   --num:"Barlow Condensed","Avenir Next Condensed","Bahnschrift Condensed","Arial Narrow",sans-serif;
   --fill:linear-gradient(135deg,var(--glow),var(--hot)); --line:hsl(0 0% 100%/.14);
 }
@@ -461,6 +464,7 @@ dialog input::-webkit-date-and-time-value{text-align:left}
 [data-look=dark] .big{font-size:3.1rem;line-height:.95}[data-look=dark] #dayName{font-size:2.9rem;line-height:.95}[data-look=dark] .readout{font-size:2rem}[data-look=dark] #totals td{font-size:min(2rem,7.4vw);letter-spacing:-.02em}[data-look=dark] .badge{font-size:2.1rem}[data-look=dark] .qgoal .figures{font-size:2rem}
 [data-look=dark] #progStats td{font-size:1.25rem}[data-look=dark] .dial input{font-size:2.3rem}[data-look=dark] #gymSets .item b{font-size:1.45rem}[data-look=dark] .field input{font-size:2rem}[data-look=dark] #calHead b{font-size:1.15rem}
 [data-look=dark] :is(.big,.readout,#progStats td,.qgoal .figures) small{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif}
+[data-look=dark] .money-read strong{font-family:var(--num);font-size:clamp(1rem,5vw,1.6rem);line-height:1.15}
 [data-look=dark] #profit.words{font-family:inherit;font-size:1.5rem;letter-spacing:0;line-height:1.2}
 /* buttons and boxes */
 [data-look=dark] button:not(.primary):not(.block){border-color:var(--line);background:hsl(0 0% 100%/.07)}
@@ -480,7 +484,7 @@ dialog input::-webkit-date-and-time-value{text-align:left}
 [data-look=dark] .track{background:hsl(0 0% 100%/.13)}[data-look=dark] .track i{background:linear-gradient(90deg,var(--hot),var(--glow));box-shadow:0 0 12px var(--edge)}
 [data-look=dark] .qgoal.over .track i{background:#ff7b7b}
 [data-look=dark] .glass{background:hsl(0 0% 100%/.12)}[data-look=dark] .glass i{background:linear-gradient(var(--glow),var(--hot))}
-[data-look=dark] .bars i:not(.in):not(.out){background:linear-gradient(var(--glow),var(--hot));opacity:.6}[data-look=dark] .bars [aria-pressed=true] i:not(.in):not(.out){opacity:1}[data-look=dark] .bars button[aria-pressed=true]{background:hsl(0 0% 100%/.1)}
+[data-look=dark] .bars i{background:linear-gradient(var(--glow),var(--hot));opacity:.6}[data-look=dark] .bars [aria-pressed=true] i{opacity:1}[data-look=dark] .bars button[aria-pressed=true]{background:hsl(0 0% 100%/.13)!important}
 [data-look=dark] .plot .line{background:hsl(0 0% 100%/.13)}[data-look=dark] #progChart .grid{stroke:hsl(0 0% 100%/.13)}[data-look=dark] #progChart .dot{stroke:#0c0807}
 [data-look=dark] .scale i{background:linear-gradient(90deg,#4a4543,var(--hot),var(--glow))}
 [data-look=dark] .badge{border-color:hsl(0 0% 100%/.16)}[data-look=dark] .badge.on{background:var(--fill);color:var(--on-glow);border-color:var(--halo);box-shadow:0 0 20px var(--edge)}

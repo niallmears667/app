@@ -1,10 +1,10 @@
-const VERSION = 'v2.42';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.50';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
 const $ = id => document.getElementById(id);
 const KEY = 'planner2027';
-// "goals", "books" and "balance" are no longer shown, but what you typed there is kept and backed up
+// "goals", "books", "balance" and "money" are no longer shown, but what you typed there is kept and backed up
 const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], quarterGoals: [], exercises: [], workouts: [], balance: {}, theme: { name: 'Green', tint: true } });
 let s = blank();
 let ref = null, busy = false, dirty = false;
@@ -368,7 +368,7 @@ function drawFitness() {
 // Draws columns you can tap. Each item is { label, name, values, text }. A missing value leaves a gap.
 const picked = {};                    // which column is selected in each chart
 let seenCharts = '';
-function chart(id, items, { classes = [''], every = 1, empty }) {
+function chart(id, items, { every = 1, empty }) {
   const box = $(id), max = Math.max(0, ...items.flatMap(x => x.values.map(v => v || 0)));
   if (!max) { box.replaceChildren(el('p', 'empty', empty)); return; }
   // Round the top of the scale up to a tidy number
@@ -388,18 +388,13 @@ function chart(id, items, { classes = [''], every = 1, empty }) {
     b.setAttribute('aria-pressed', x === chosen);
     b.onpointerenter = e => { if (e.pointerType === 'mouse') { read.firstChild.data = x.text + ' '; read.lastChild.textContent = x.name; } };
     b.onpointerleave = () => { read.firstChild.data = chosen.text + ' '; read.lastChild.textContent = chosen.name; };
-    x.values.forEach((v, n) => { const bar = el('i', classes[n]); bar.style.height = (v > 0 ? Math.max(v / top * 100, 1.5) : 0) + '%'; b.append(bar); });
+    x.values.forEach(v => { const bar = el('i'); bar.style.height = (v > 0 ? Math.max(v / top * 100, 1.5) : 0) + '%'; b.append(bar); });
     bars.append(b);
     axis.append(el('span', '', (items.length - 1 - i) % every ? '' : x.label));
   });
   if (seenCharts !== tab) bars.classList.add('grow-in');   // only animate when you open the tab
   plot.append(bars);
   box.replaceChildren(read, plot, axis);
-  if (classes.length > 1) {
-    const legend = el('div', 'legend');
-    for (const c of classes) { const l = el('span', '', c === 'in' ? 'Money in' : 'Money out'); l.style.setProperty('--c', 'var(--money-' + c + ')'); legend.append(l); }
-    box.append(legend);
-  }
 }
 
 function drawCharts() {
@@ -419,10 +414,6 @@ function drawCharts() {
   $('sleepChartTile').hidden = !sleep.some(d => d.values[0]);      // only while there's recent sleep from older versions
   chart('sleepChart', sleep, { every: 2, empty: '' });
 
-  chart('moneyChart', [-5, -4, -3, -2, -1, 0].map(o => {
-    const d = new Date(now.getFullYear(), now.getMonth() + o, 1), m = s.money[key(d).slice(0, 7)] || {}, a = +m.in || 0, b = +m.out || 0;
-    return { label: fmt(d, { month: 'short' }), name: fmt(d, { month: 'long' }), values: [a, b], text: a.toFixed(2) + ' in, ' + b.toFixed(2) + ' out' };
-  }), { classes: ['in', 'out'], empty: 'Enter money in or out above to start the chart.' });
   seenCharts = tab;
 }
 
@@ -678,7 +669,7 @@ function toNumber(x) {
   return m && !!m[1] === !!m[4] ? (m[1] || m[2] ? -m[3] : +m[3]) : null;
 }
 // Finds the "Cash profit" column and the month rows, wherever they start
-function findProfits(rows) {
+function findFigures(rows) {
   const top = rows.findIndex(r => r.some(x => tidy(x) === PROFIT));
   if (top < 0) throw new Error('There’s no “Cash profit” heading in the “' + TAB + '” tab.');
   const heads = rows[top].map(tidy), col = heads.indexOf(PROFIT), months = {};
@@ -692,7 +683,19 @@ function findProfits(rows) {
     else months[name] = toNumber(cell);
   }
   if (!Object.keys(months).length) throw new Error('I couldn’t find any months written like “Jan 2027”.');
-  return months;
+  // Spent and Sales, from the same row of headings. If one isn't there, the chart says so and shows the rest
+  const other = word => {
+    let at = heads.flatMap((h, i) => h === word ? [i] : []);
+    if (!at.length) at = heads.flatMap((h, i) => h.includes(word) && !h.includes('profit') ? [i] : []);
+    if (at.length !== 1) return null;
+    const out = {};
+    for (const row of rows.slice(top + 1)) {
+      const name = row.slice(0, col).map(tidy).map(x => MONTHS.find(m => x === (m + ' 2027').toLowerCase())).find(Boolean), cell = row[at[0]];
+      if (name) out[name] = typeof cell === 'string' && cell.trim() && toNumber(cell) === null ? 'bad' : toNumber(cell);
+    }
+    return out;
+  };
+  return { months, spent: other('spent'), sales: other('sales') };
 }
 
 async function askGoogle(path) {
@@ -718,7 +721,7 @@ async function readSheet() {
     if (!tabName) throw new Error('This sheet has no tab called “' + TAB + '”.');
     const range = encodeURIComponent("'" + tabName.replace(/'/g, "''") + "'");
     const got = await askGoogle('/values/' + range + '?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
-    const figures = { id: s.sheet.id, at: Date.now(), months: findProfits(got.values || []) };
+    const figures = { id: s.sheet.id, at: Date.now(), ...findFigures(got.values || []) };
     try { localStorage.setItem(SAVED, JSON.stringify(figures)); } catch (e) { throw new Error('This device couldn’t save the figures.'); }
   } catch (e) { sheetError = e.message; }
   reading = false; render();
@@ -753,6 +756,51 @@ function drawSheet() {
   $('sheetGo').disabled = reading;
   $('sheetGo').textContent = hasPass() ? 'Update' : 'Sign in and update';
   $('sheetSetup').textContent = s.sheet ? 'Settings' : 'Set up';
+}
+
+// Spent, sales and profit for each month of 2027, side by side. Losses go below the line
+const MONEY = [['spent', 'Spent'], ['sales', 'Sales'], ['months', 'Profit']];
+let moneyAt = null;                   // the month being read, 0 to 11
+function drawMoney() {
+  const f = s.sheet && savedFigures(), box = $('moneyChart'), say = text => { box.replaceChildren(el('p', 'empty', text)); $('moneyMore').hidden = true; };
+  if (!s.sheet) return say('Connect your sheet and your spending, sales and profit will appear here.');
+  if (!f) return say('Sign in to read your sheet and the chart will appear here.');
+  if (f.spent === undefined) return say('Tap “' + $('sheetGo').textContent + '” once to read Spent and Sales too.');
+  const value = (k, i) => f[k]?.[MONTHS[i]], isNum = v => typeof v === 'number', all = MONEY.flatMap(([k]) => MONTHS.map((_, i) => value(k, i))).filter(isNum);
+  if (!all.some(Boolean)) return say('No figures in your sheet for 2027 yet.');
+  const text = v => v === 'bad' ? 'couldn’t be read' : isNum(v) ? cash(v) : '–';
+  let lo = Math.min(0, ...all), hi = Math.max(0, ...all);
+  const rough = (hi - lo) / 4, pow = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 2.5, 5, 10].find(n => n * pow >= rough) * pow;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const up = v => (v - lo) / (hi - lo) * 100, now = new Date(), thisOne = now.getFullYear() === 2027 ? now.getMonth() : 11;
+  const has = i => MONEY.some(([k]) => isNum(value(k, i)) && value(k, i) !== 0), latest = MONTHS.map((_, i) => i).filter(i => i <= thisOne && has(i)).at(-1);
+  const at = moneyAt ?? latest ?? thisOne;
+
+  const read = el('div', 'money-read'), head = el('b', '', MONTHS[at] + ' 2027');
+  read.append(head, ...MONEY.map(([k, name]) => { const d = el('span', k); d.append(el('small', '', name), el('strong', '', text(value(k, at)))); return d; }));
+  const plot = el('div', 'plot'), bars = el('div', 'bars money'), axis = el('div', 'xaxis');
+  for (let v = lo; v <= hi + step / 1e3; v += step) {
+    const line = el('div', 'line' + (Math.abs(v) < step / 1e3 ? ' zero' : '')), n = Math.round(v * 100) / 100;
+    line.style.bottom = up(v) + '%'; line.append(el('span', '', Math.abs(n) >= 1000 ? numText(n / 1000) + 'k' : numText(n))); plot.append(line);
+  }
+  MONTHS.forEach((m, i) => {
+    const b = btn('', '', m + ' 2027: ' + MONEY.map(([k, name]) => name + ' ' + text(value(k, i))).join(', '), () => { moneyAt = i; drawMoney(); });
+    b.setAttribute('aria-pressed', i === at);
+    for (const [k] of MONEY) {
+      const v = value(k, i), slot = el('span'), bar = el('i', k);
+      if (isNum(v) && v) { bar.style.bottom = up(Math.min(v, 0)) + '%'; bar.style.height = Math.max(Math.abs(v) / (hi - lo) * 100, 1) + '%'; if (v < 0) bar.classList.add('loss'); slot.append(bar); }
+      b.append(slot);
+    }
+    bars.append(b); axis.append(el('span', '', m[0]));
+  });
+  plot.append(bars);
+  const missing = MONEY.filter(([k]) => !f[k]).map(([, n]) => '“' + n + '”');
+  box.replaceChildren(read, plot, axis, ...(missing.length ? [el('p', '', 'I couldn’t find one clear ' + missing.join(' or ') + ' heading next to “Cash profit”.')] : []));
+
+  $('moneyMore').hidden = false;
+  const row = (name, cells) => { const tr = el('tr'), th = el('th', '', name); th.scope = 'row'; tr.append(th, ...cells.map(c => el('td', '', c))); return tr; };
+  $('moneyTable').tBodies[0].replaceChildren(...MONTHS.map((m, i) => i).filter(i => MONEY.some(([k]) => isNum(value(k, i)) || value(k, i) === 'bad')).map(i => row(MONTHS[i], MONEY.map(([k]) => text(value(k, i))))));
+  $('moneyTable').tFoot.replaceChildren(row('Total', MONEY.map(([k]) => !f[k] ? '–' : Object.values(f[k]).includes('bad') ? 'Unclear' : cash(Object.values(f[k]).reduce((a, v) => a + (isNum(v) ? v : 0), 0)))));
 }
 
 // Signing in: leave for Google's own page, then come back with a 1-hour, read-only pass
@@ -1052,14 +1100,13 @@ addEventListener('online', () => { jokeTried = 0; autoJoke(); });
 
 function render() {
   drawnDay = key(new Date());
-  const now = new Date(), t = dayView(key(now)), m = s.money[month()] || {}, water = litres(t);
+  const now = new Date(), t = dayView(key(now)), water = litres(t);
 
   // Today
   $('water').textContent = water;
   $('fill').style.height = Math.min(water / WATER_GOAL, 1) * 100 + '%';
   // Don't overwrite a box while you're typing in it
   drawSteps();
-  for (const f of ['in', 'out']) if (document.activeElement !== $(f)) $(f).value = m[f] ?? '';
 
   // Fitness, always for the current week
   let gym = 0, km = 0; 
@@ -1068,7 +1115,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync(); drawConnections();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1100,6 +1147,7 @@ let tab = fromUrl();
 function showTab(name) {
   document.activeElement?.blur();    // finish any half-typed number so it gets saved
   tab = name;
+  moneyAt = null;
   fitDay = null;                     // Fitness always opens on today
   quarter = null;                    // and 2027 on the current quarter
   for (const n of TABS) $('view-' + n).hidden = n !== name;
@@ -1201,7 +1249,6 @@ $('km').onchange = e => { fitEntry().km = e.target.value; change(); };
 $('fitDate').onchange = e => setFitDay(e.target.value);
 $('prevDay').onclick = () => setFitDay(key(addDays(toDate(fitKey()), -1)));
 $('nextDay').onclick = () => setFitDay(key(addDays(toDate(fitKey()), 1)));
-for (const f of ['in', 'out']) $(f).onchange = e => { (s.money[month()] ||= {})[f] = e.target.value; change(); };
 document.querySelectorAll('form[data-l]').forEach(f => f.onsubmit = e => {
   e.preventDefault();
   const i = f.querySelector('input'), text = i.value.trim();
