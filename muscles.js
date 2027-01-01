@@ -1,4 +1,4 @@
-// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.50 ----------
+// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.52 ----------
 // The order matters: it matches the muscle numbers inside figure.bin. "turn" is the side a muscle is best seen from
 const FRONT = 0, BACK = Math.PI;
 const MUSCLES = [
@@ -172,11 +172,11 @@ const figure = (() => {
   const EDGE_F = `precision mediump float; varying vec2 u; uniform sampler2D shape; uniform vec2 px; uniform vec3 line;
     float at(float x, float y){ return step(.001, texture2D(shape, u + vec2(x, y) * px).a); }
     void main(){ float a = at(0.,0.); a += at(1.,0.) + at(-1.,0.) + at(0.,1.) + at(0.,-1.) + at(.71,.71) + at(-.71,.71) + at(.71,-.71) + at(-.71,-.71);
-      a += at(.5,0.) + at(-.5,0.) + at(0.,.5) + at(0.,-.5); gl_FragColor = vec4(line, min(1.0, a * .4)); }`;
+      a += at(.5,0.) + at(-.5,0.) + at(0.,.5) + at(0.,-.5); float k = min(1.0, a * .4); gl_FragColor = vec4(line * k, k); }`;      // no colour at all where it's see-through: iPhones show invisible white as white
   const shader = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(x)); return x; };
   const say = text => { $('figureNote').textContent = text; $('figureNote').hidden = !text; };
   function build() {
-    gl = box.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
+    gl = box.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) throw new Error('no webgl');
     prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG)); gl.bindAttribLocation(prog, 0, 'a'); gl.bindAttribLocation(prog, 1, 'n'); gl.linkProgram(prog); gl.useProgram(prog);
     const head = new Uint32Array(data, 0, 4), points = head[2]; count = head[3];
