@@ -1,4 +1,4 @@
-// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.23 ----------
+// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.30 ----------
 // The order matters: it matches the muscle numbers inside figure.bin. "turn" is the side a muscle is best seen from
 const FRONT = 0, BACK = Math.PI;
 const MUSCLES = [
@@ -214,7 +214,7 @@ const figure = (() => {
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix3fv(at('r'), false, [ca, st * sa, -ct * sa, 0, ct, st, sa, -st * ca, ct * ca]);
     gl.uniform2f(at('s'), fit * h / w, fit); gl.uniform1fv(at('lv'), [0, ...levels.map(v => v ? .15 + .85 * v : 0), 0, 0, 0, 0]); gl.uniform1f(at('pick'), pick ? 1 : 0); gl.uniform1f(at('sel'), chosen < 0 ? -9 : chosen + 1);
-    for (const [name, c] of [['rest', colour(H, 5 * S, 27)], ['low', colour(H, 45 * S, 27)], ['glow', colour(H, 88 * S, 66)], ['gap', colour(H, 25 * S, 6)], ['empty', colour(H, 55 * S, 13)], ['line', colour(H, 20 * S, 91)]]) gl.uniform3fv(at(name), c);
+    for (const [name, c] of [['rest', colour(H, 5 * S, 27)], ['low', colour(H, 82 * S, 27)], ['glow', colour(H, 100 * S, 62)], ['gap', colour(H, 25 * S, 6)], ['empty', colour(H, 55 * S, document.documentElement.dataset.look === 'dark' ? 7 : 13)], ['line', colour(H, 20 * S, 91)]]) gl.uniform3fv(at(name), c);
     if (!pick) {
       if (!shape || shape.w !== w || shape.h !== h) { if (shape) shape.drop(); shape = offscreen(w, h, false); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, shape.f); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.uniform1f(at('pick'), 1);

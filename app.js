@@ -1,4 +1,4 @@
-const VERSION = 'v2.23';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.30';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1051,25 +1051,6 @@ setInterval(() => {
 }, 6e4);
 addEventListener('online', () => { jokeTried = 0; autoJoke(); });
 
-// ---- Colours ----
-const THEMES = { Green: [150, 1], Teal: [180, 1], Blue: [212, 1], Purple: [268, .9], Pink: [328, .85], Red: [2, .8], Amber: [32, .85], Grey: [150, .08] };
-function applyTheme() {
-  const [h, sat] = THEMES[s.theme.name] || THEMES.Green, css = document.documentElement.style;
-  css.setProperty('--bh', h); css.setProperty('--bsat', sat);
-  css.setProperty('--h', s.theme.tint ? h : 150); css.setProperty('--sat', s.theme.tint ? sat : 1);
-  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
-  figure.redraw(); drawMini();
-  $('tint').checked = s.theme.tint;
-  for (const b of $('swatches').children) b.setAttribute('aria-pressed', b.dataset.name === s.theme.name);
-}
-for (const [name, [h, sat]] of Object.entries(THEMES)) {
-  const b = btn('', '', '', () => { s.theme.name = name; applyTheme(); save(); }), dot = el('i');
-  b.dataset.name = name;
-  dot.style.setProperty('--sw', h); dot.style.setProperty('--ss', sat * 70 + '%');
-  b.append(dot, name);
-  $('swatches').append(b);
-}
-
 function render() {
   drawnDay = key(new Date());
   const now = new Date(), t = dayView(key(now)), m = s.money[month()] || {}, water = litres(t);
@@ -1244,7 +1225,6 @@ document.querySelectorAll('[data-add]').forEach(b => b.onclick = () =>
 
 $('colours').onclick = () => $('colourSheet').showModal();
 $('colourDone').onclick = () => $('colourSheet').close();
-$('tint').onchange = e => { s.theme.tint = e.target.checked; applyTheme(); save(); };
 
 // The pop-up. "editing" is the item being changed, or null when adding a new one.
 let editing = null;
@@ -1348,7 +1328,7 @@ $('restoreFile').onchange = async e => {
   e.target.value = '';
   if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ', ' + plural(data.quarterGoals.length, 'quarterly goal') + ' and ' + plural(data.workouts.length, 'workout') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
   const before = s;
-  const use = d => { if (linked()) nameOld(d, knownHere()); s = d; applyTheme(); change(); };
+  const use = d => { if (linked()) nameOld(d, knownHere()); s = d; change(); };
   use(data);
   toast('Backup restored', () => use(before));
 };
@@ -1472,7 +1452,7 @@ function toast(text, undo) {
   $('status').textContent = note;
   syncButtons(); workoutButtons(); muscleButtons();
   document.body.classList.remove('wait');
-  applyTheme();
+  themeButtons(); applyTheme();
   $('version').textContent = 'Planner ' + VERSION;
   showTab(tab);
   if (signedIn && hasPass()) readSheet();

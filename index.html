@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#04140d">
+<meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.23">
+<meta name="planner-version" content="v2.30">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -17,13 +17,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="wait">
 
 <header>
   <p id="date"></p>
-  <button id="colours" aria-label="Change colours"><svg viewBox="0 0 24 24"><path d="M12 3c-5 0-9 3.8-9 8.7 0 5 4 9.3 9 9.3 1.5 0 2-1 1.7-2.2-.4-1.6.4-2.8 2.1-2.8H18c2 0 3-1.6 3-3.7C21 6.5 17 3 12 3z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01M17 11.500h.01" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+  <button id="colours" aria-label="Theme"><svg viewBox="0 0 24 24"><path d="M12 3c-5 0-9 3.8-9 8.7 0 5 4 9.3 9 9.3 1.5 0 2-1 1.7-2.2-.4-1.6.4-2.8 2.1-2.8H18c2 0 3-1.6 3-3.7C21 6.5 17 3 12 3z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01M17 11.500h.01" stroke-width="2.6" stroke-linecap="round"/></svg></button>
   <h1><span id="head1">My 2027 planner</span> <span id="head2" class="dim"></span></h1>
 </header>
 
@@ -456,9 +457,9 @@
 
 <!-- Colour picker -->
 <dialog id="colourSheet" aria-labelledby="colourTitle">
-  <h2 id="colourTitle">Background colour</h2>
-  <div id="swatches"></div>
-  <div><label class="check-row"><input type="checkbox" id="tint">Match the tiles and glow too</label></div>
+  <h2 id="colourTitle">Theme</h2>
+  <div id="swatches"><label id="customBox"><i id="customDot"></i><input type="color" id="customColour" aria-label="Pick your own colour">Custom</label></div>
+  <p>Saved on this device only. Very dark or pale colours are adjusted so the text stays easy to read.</p>
   <button class="primary" id="colourDone">Done</button>
 </dialog>
 

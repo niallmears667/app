@@ -1,15 +1,15 @@
 /* 1. COLOURS
    Every colour is built from a hue: 0 red, 30 orange, 150 green, 210 blue, 270 purple.
-   The palette button in the app changes these four numbers. */
+   These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v2.23";
+  --version:"v2.30";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
   --bg:hsl(var(--bh) calc(67%*var(--bsat)) 5%);
   --ink:hsl(var(--h) calc(100%*var(--sat)) 97%);
-  --soft:hsl(var(--h) calc(35%*var(--sat)) 75%);
+  --soft:hsl(var(--h) calc(35%*var(--sat)) 82%);
   --glow:hsl(var(--h) calc(100%*var(--sat)) 71%);
   --edge:hsl(var(--h) calc(100%*var(--sat)) 79%/.85);
   --on-glow:hsl(calc(var(--h) - 10) calc(80%*var(--sat)) 8%);
@@ -41,7 +41,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 112px)}
 .tile{position:relative;overflow:hidden;min-width:0;padding:14px;border-radius:20px;color:var(--ink);
   display:flex;flex-direction:column;text-align:left;font:inherit;
   border:1.5px solid var(--edge);
-  background:linear-gradient(150deg,hsl(var(--h) calc(51%*var(--sat)) 53%/.62),hsl(var(--h) calc(68%*var(--sat)) 24%/.55));
+  background:linear-gradient(150deg,hsl(var(--h) calc(55%*var(--sat)) 27%/.82),hsl(var(--h) calc(68%*var(--sat)) 17%/.72));
   -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
   box-shadow:0 0 20px hsl(var(--h) calc(100%*var(--sat)) 66%/.42),inset 0 0 20px hsl(var(--h) calc(100%*var(--sat)) 75%/.34);
   transition:transform .18s ease-out,box-shadow .25s}
@@ -74,7 +74,7 @@ button,input{font:inherit;color:inherit;min-width:0;min-height:44px;border-radiu
 button{cursor:pointer;font-weight:600;border:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.35);background:hsl(var(--h) calc(100%*var(--sat)) 81%/.1);padding:0 14px;touch-action:manipulation}
 button.primary{background:linear-gradient(hsl(var(--h) calc(100%*var(--sat)) 93%),hsl(var(--h) calc(84%*var(--sat)) 76%));color:var(--on-glow);border:0;box-shadow:0 0 14px hsl(var(--h) calc(100%*var(--sat)) 72%/.45)}
 input{border:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.25);background:hsl(var(--h) calc(100%*var(--sat)) 4%/.35);padding:0 12px;-webkit-appearance:none;appearance:none}
-input::placeholder{color:var(--soft);opacity:.75}
+input::placeholder{color:var(--soft);opacity:1}
 input[type=number]{-moz-appearance:textfield}
 input::-webkit-inner-spin-button{display:none}
 :focus-visible{outline:2px solid var(--glow);outline-offset:2px}
@@ -109,7 +109,7 @@ li.done .text{text-decoration:line-through;color:var(--soft)}
 #days .log{line-height:1.3;padding:13px 0;color:var(--soft)}
 #days .log+ul{margin-top:-8px}
 .weeknav{display:flex;gap:8px;margin-bottom:8px}#thisWeek{flex:1}
-#days .now{background:hsl(var(--h) calc(100%*var(--sat)) 77%/.17);box-shadow:inset 0 0 0 1px var(--edge)}
+#days .now{background:hsl(var(--h) calc(100%*var(--sat)) 77%/.07);box-shadow:inset 0 0 0 1px var(--edge)}
 #days b{width:62px;font-weight:600}
 .toggle{min-height:128px}
 .tick{width:52px;height:52px;border-radius:50%;border:2px solid var(--glow);display:grid;place-items:center;font-size:1.5rem;transition:.25s}
@@ -168,7 +168,7 @@ h3{margin:16px 0 4px;font-size:.85rem;font-weight:600;color:var(--soft);display:
 .block .cut{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;-webkit-hyphens:none;hyphens:none}
 .shared .cut{display:block;white-space:nowrap;text-overflow:ellipsis}
 .block.todo{background:hsl(var(--h) calc(100%*var(--sat)) 74%/.14);color:var(--ink);box-shadow:inset 0 0 0 1px var(--glow)}
-.block.past,.block.done{opacity:.6}.block.done{text-decoration:line-through}
+.block.past,.block.done{color:var(--ink);background:hsl(var(--h) calc(35%*var(--sat)) 24%);box-shadow:inset 0 0 0 1px hsl(var(--h) calc(60%*var(--sat)) 80%/.3)}.block.done{text-decoration:line-through}
 .block.lift{z-index:9;scale:1.08;opacity:1;cursor:grabbing;box-shadow:0 0 26px var(--glow),0 8px 20px rgba(0,0,0,.5)}
 #calendar:has(.lift){overflow:visible;z-index:2}
 #nowLine{position:absolute;left:0;right:0;height:2px;background:#fff;box-shadow:0 0 8px #fff;pointer-events:none;z-index:3}
@@ -287,6 +287,7 @@ header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{pos
 
 /* Muscles */
 #fitTabs,#ranges{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}#ranges{margin-bottom:10px}#ranges button{padding:0 6px;font-size:.9rem}
+#fitTabs button{background:hsl(var(--h) calc(80%*var(--sat)) 7%/.6)}
 #fitTabs [aria-pressed=true],#ranges [aria-pressed=true]{background:var(--glow);color:var(--on-glow)}
 .bodyGrid{display:grid;gap:18px}.bodyGrid>div{min-width:0}
 .stage{position:relative;height:min(52vh,520px);min-height:300px}
@@ -381,10 +382,12 @@ header{position:relative}
 #colours{position:absolute;right:max(14px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 12px);width:44px;padding:0;display:grid;place-items:center;border-radius:50%}
 #colours svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8}
 #date,h1{padding-right:52px}
-#swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#customBox{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 2px;font-size:.8rem;font-weight:500;color:var(--ink);border-radius:14px;border:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.35);cursor:pointer}#customBox input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}#customBox:focus-within{outline:2px solid var(--glow);outline-offset:2px}
 #swatches button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 2px;font-size:.8rem;font-weight:500}
-#swatches i{width:40px;height:40px;border-radius:50%;border:2px solid hsl(0 0% 100%/.5);background:linear-gradient(135deg,hsl(var(--sw) var(--ss) 55%),hsl(var(--sw) var(--ss) 12%))}
-#swatches [aria-pressed=true]{background:hsl(var(--h) calc(100%*var(--sat)) 81%/.25);border-color:var(--glow);color:inherit;box-shadow:0 0 12px hsl(var(--h) calc(100%*var(--sat)) 71%/.5)}
+#swatches i{width:40px;height:40px;border-radius:50%;border:2px solid hsl(0 0% 100%/.5)}
+#customDot{position:relative}#customDot::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:1.3rem;font-weight:700;color:#fff;text-shadow:0 0 4px #000,0 0 2px #000}
+#swatches [aria-pressed=true],#swatches[data-custom=yes] #customBox{background:hsl(var(--h) calc(100%*var(--sat)) 81%/.25);border-color:var(--glow);color:inherit;box-shadow:0 0 12px hsl(var(--h) calc(100%*var(--sat)) 71%/.5)}
 dialog .check-row{flex-direction:row;align-items:center;gap:10px;font-size:1rem;color:var(--ink);min-height:44px}
 dialog .check-row input{-webkit-appearance:auto;appearance:auto;accent-color:var(--glow);width:24px;height:24px;min-height:0;flex:none;margin:0}
 #colourSheet{animation:none}#colourSheet>div,#colourSheet>.primary{margin-top:14px}#colourSheet>.primary{width:100%}
@@ -432,3 +435,63 @@ dialog input::-webkit-date-and-time-value{text-align:left}
   #colours{right:max(24px,env(safe-area-inset-right))}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+
+/* 7. THE DARK LOOK: Orange, Blue, Purple, Pink and your own colour.
+   Near-black page, dark glass cards with a warm glow from one corner, bright buttons and bold condensed numbers.
+   theme.js works out --glow, --hot and the rest from one colour */
+@font-face{font-family:"Barlow Condensed";src:url(fonts/barlow-condensed-700.woff2) format("woff2");font-weight:700;font-display:swap}
+:root[data-look=dark]{
+  --bg:#090605; --ink:#fff; --money-in:linear-gradient(var(--glow),var(--hot));
+  --money-out:repeating-linear-gradient(135deg,#e9e4e1 0 3px,#6b6461 3px 6px);      /* striped, so the two never rely on colour alone */
+  --num:"Barlow Condensed","Avenir Next Condensed","Bahnschrift Condensed","Arial Narrow",sans-serif;
+  --fill:linear-gradient(135deg,var(--glow),var(--hot)); --line:hsl(0 0% 100%/.14);
+}
+[data-look=dark] body::before{background:radial-gradient(70% 45% at 0 0,var(--halo),transparent),radial-gradient(70% 50% at 100% 100%,var(--halo),transparent),#090605}
+/* cards */
+[data-look=dark] .tile{border:1px solid var(--edge);border-radius:18px;
+  background:radial-gradient(130% 110% at 100% 0,var(--hero2),transparent 62%),linear-gradient(165deg,hsl(0 0% 9%/.94),hsl(0 0% 4.5%/.96));
+  box-shadow:0 0 22px var(--halo),0 10px 26px rgba(0,0,0,.45),inset 0 1px 0 hsl(0 0% 100%/.12)}
+[data-look=dark] .tile.deep{background:radial-gradient(120% 90% at 0 0,var(--warm),transparent 58%),linear-gradient(165deg,hsl(0 0% 8%/.94),hsl(0 0% 4%/.96))}
+[data-look=dark] .tile.lit,[data-look=dark] #dayBox{--ink:#fff;--soft:hsl(0 0% 100%/.86);border-color:var(--edge);background:linear-gradient(125deg,var(--hero1),var(--hero2) 88%);box-shadow:0 0 30px var(--halo),inset 0 1px 0 hsl(0 0% 100%/.22)}
+[data-look=dark] .tile.press{box-shadow:0 0 34px var(--edge),inset 0 1px 0 hsl(0 0% 100%/.2)}
+[data-look=dark] .tile h2,[data-look=dark] .h2{letter-spacing:.01em}
+/* numbers */
+[data-look=dark] :is(.big,#dayName,.readout,#totals td,.badge,.qgoal .figures,#gymSets .item b,.dial input,#progStats td,#calHead b,.field input,#weatherNow .big){font-family:var(--num);font-weight:700;letter-spacing:-.01em}
+[data-look=dark] .big{font-size:3.1rem;line-height:.95}[data-look=dark] #dayName{font-size:2.9rem;line-height:.95}[data-look=dark] .readout{font-size:2rem}[data-look=dark] #totals td{font-size:min(2rem,7.4vw);letter-spacing:-.02em}[data-look=dark] .badge{font-size:2.1rem}[data-look=dark] .qgoal .figures{font-size:2rem}
+[data-look=dark] #progStats td{font-size:1.25rem}[data-look=dark] .dial input{font-size:2.3rem}[data-look=dark] #gymSets .item b{font-size:1.45rem}[data-look=dark] .field input{font-size:2rem}[data-look=dark] #calHead b{font-size:1.15rem}
+[data-look=dark] :is(.big,.readout,#progStats td,.qgoal .figures) small{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif}
+[data-look=dark] #profit.words{font-family:inherit;font-size:1.5rem;letter-spacing:0;line-height:1.2}
+/* buttons and boxes */
+[data-look=dark] button:not(.primary):not(.block){border-color:var(--line);background:hsl(0 0% 100%/.07)}
+[data-look=dark] button.primary{background:linear-gradient(180deg,var(--glow),var(--hot));color:var(--on-glow);font-weight:700;box-shadow:0 0 18px var(--edge),inset 0 1px 0 hsl(0 0% 100%/.35)}
+[data-look=dark] :is(input,textarea,select){border-color:var(--line);background:hsl(0 0% 0%/.5)}[data-look=dark] select{background:#15110f}
+[data-look=dark] :is(.check,.del,.item,.dot,.bars button,#tabs button,button.tile){background:none}[data-look=dark] :is(.check,.del,.item,.dot,.bars button,#tabs button){border-color:transparent}
+[data-look=dark] button.tile:not(.primary):not(.block){border-color:var(--edge);background:radial-gradient(130% 110% at 100% 0,var(--hero2),transparent 62%),linear-gradient(165deg,hsl(0 0% 9%/.94),hsl(0 0% 4.5%/.96))}
+[data-look=dark] :is(#fitTabs,#ranges,#quarters,#progKinds,.parts,.chips,#partChoices) [aria-pressed=true],[data-look=dark] #exMuscles .main,[data-look=dark] .kinds input:checked+span{background:var(--fill);color:var(--on-glow);border-color:transparent}
+[data-look=dark] #exMuscles .also{background:var(--halo);border:1px dashed var(--glow)}
+[data-look=dark] :is(#gymDone [aria-pressed=true],#swatches [aria-pressed=true]),[data-look=dark] #swatches[data-custom=yes] #customBox{background:var(--halo);border-color:var(--glow)}
+[data-look=dark] #gymSwap{border:1.5px solid var(--glow)}
+[data-look=dark] .lit :is(button:not(.primary):not(.check),input){background:hsl(0 0% 0%/.34);border-color:hsl(0 0% 100%/.3)}
+[data-look=dark] #top input{background:hsl(0 0% 0%/.36);border-color:hsl(0 0% 100%/.28);color:#fff}[data-look=dark] #top .check::before{border-color:#fff}[data-look=dark] #top .done .check::before{background:#fff;color:#1a0c06}[data-look=dark] #top input::placeholder{color:#fff;opacity:.8}
+[data-look=dark] input::placeholder{color:var(--soft);opacity:1}
+[data-look=dark] .done .check::before,[data-look=dark] .dot[aria-pressed=true]::after{background:var(--fill);border-color:transparent}
+/* bars, charts and progress */
+[data-look=dark] .track{background:hsl(0 0% 100%/.13)}[data-look=dark] .track i{background:linear-gradient(90deg,var(--hot),var(--glow));box-shadow:0 0 12px var(--edge)}
+[data-look=dark] .qgoal.over .track i{background:#ff7b7b}
+[data-look=dark] .glass{background:hsl(0 0% 100%/.12)}[data-look=dark] .glass i{background:linear-gradient(var(--glow),var(--hot))}
+[data-look=dark] .bars i:not(.in):not(.out){background:linear-gradient(var(--glow),var(--hot));opacity:.6}[data-look=dark] .bars [aria-pressed=true] i:not(.in):not(.out){opacity:1}[data-look=dark] .bars button[aria-pressed=true]{background:hsl(0 0% 100%/.1)}
+[data-look=dark] .plot .line{background:hsl(0 0% 100%/.13)}[data-look=dark] #progChart .grid{stroke:hsl(0 0% 100%/.13)}[data-look=dark] #progChart .dot{stroke:#0c0807}
+[data-look=dark] .scale i{background:linear-gradient(90deg,#4a4543,var(--hot),var(--glow))}
+[data-look=dark] .badge{border-color:hsl(0 0% 100%/.16)}[data-look=dark] .badge.on{background:var(--fill);color:var(--on-glow);border-color:var(--halo);box-shadow:0 0 20px var(--edge)}
+[data-look=dark] .week .d,[data-look=dark] #week button.d{background:var(--fill);color:var(--on-glow);box-shadow:0 0 12px var(--edge)}
+[data-look=dark] .rain{color:var(--pale)}
+[data-look=dark] #jokeText p+p{color:#fff}[data-look=dark] #jokeText p{color:hsl(0 0% 100%/.92)}
+/* calendar */
+[data-look=dark] .block{background:var(--fill);color:var(--on-glow);box-shadow:0 0 8px var(--halo)}[data-look=dark] .block.todo{background:#1d1613;color:#fff;box-shadow:inset 0 0 0 1px var(--glow)}
+[data-look=dark] .col.now{background:var(--halo)}[data-look=dark] #days .now{background:var(--halo);box-shadow:inset 0 0 0 1px var(--edge)}
+[data-look=dark] .block.past,[data-look=dark] .block.done{opacity:1;background:#2c2521;color:#ddd5d0;box-shadow:inset 0 0 0 1px hsl(0 0% 100%/.16)}
+/* pop-ups, messages and the tab bar */
+[data-look=dark] dialog{background:radial-gradient(120% 70% at 0 0,var(--warm),transparent 60%),#0e0a09;border-color:var(--edge);box-shadow:0 0 40px var(--halo)}[data-look=dark] dialog::backdrop{background:rgba(0,0,0,.72)}
+[data-look=dark] :is(#gymPad,#pickForm,#partsPad){background:#0b0807;border-top-color:var(--edge)}[data-look=dark] #pickParts{background:#120d0b}
+[data-look=dark] #toast{background:#17100d;border-color:var(--edge)}[data-look=dark] #dragTip{background:#fff;color:#1a0c06}
+[data-look=dark] #tabs{background:hsl(0 0% 5%/.9);border:1px solid var(--edge);box-shadow:0 0 22px var(--halo),0 10px 30px rgba(0,0,0,.6)}[data-look=dark] #pill{background:var(--halo);box-shadow:inset 0 0 0 1px var(--glow),0 0 16px var(--halo)}[data-look=dark] #tabs [aria-current] svg{color:var(--glow)}
