@@ -2,9 +2,9 @@
 // It keeps one complete copy of the app and always uses that copy, so old and new files never mix.
 // When there's a new version, it downloads all of it, checks it, and only then switches over.
 // It only stores the app's files, never your entries.
-const VERSION = 'v2.30';       // must match app.js, index.html, style.css, theme.js, sync.js, workout.js, muscles.js and check.js
+const VERSION = 'v2.40';       // must match app.js, index.html, style.css, theme.js, sync.js, workout.js, muscles.js, calendar.js and check.js
 const CACHE = 'planner-' + VERSION;
-const MARKED = ['index.html', 'style.css', 'theme.js', 'app.js', 'sync.js', 'workout.js', 'muscles.js', 'check.js'];
+const MARKED = ['index.html', 'style.css', 'theme.js', 'app.js', 'sync.js', 'workout.js', 'muscles.js', 'calendar.js', 'check.js'];
 const FILES = [...MARKED, 'manifest.webmanifest', 'figure.bin', 'fonts/barlow-condensed-700.woff2',
   'firebase/firebase-app.js', 'firebase/firebase-auth.js', 'firebase/firebase-firestore.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];

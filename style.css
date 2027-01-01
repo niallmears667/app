@@ -3,7 +3,7 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v2.30";
+  --version:"v2.40";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
@@ -169,6 +169,8 @@ h3{margin:16px 0 4px;font-size:.85rem;font-weight:600;color:var(--soft);display:
 .shared .cut{display:block;white-space:nowrap;text-overflow:ellipsis}
 .block.todo{background:hsl(var(--h) calc(100%*var(--sat)) 74%/.14);color:var(--ink);box-shadow:inset 0 0 0 1px var(--glow)}
 .block.past,.block.done{color:var(--ink);background:hsl(var(--h) calc(35%*var(--sat)) 24%);box-shadow:inset 0 0 0 1px hsl(var(--h) calc(60%*var(--sat)) 80%/.3)}.block.done{text-decoration:line-through}
+.block.phone{background:hsl(var(--h) calc(30%*var(--sat)) 16%);color:var(--ink);box-shadow:inset 3px 0 0 var(--glow),inset 0 0 0 1px hsl(0 0% 100%/.16);padding-left:6px}
+.from-phone{flex:none;padding:1px 8px;border-radius:9px;border:1px solid hsl(0 0% 100%/.25);font-size:.7rem}
 .block.lift{z-index:9;scale:1.08;opacity:1;cursor:grabbing;box-shadow:0 0 26px var(--glow),0 8px 20px rgba(0,0,0,.5)}
 #calendar:has(.lift){overflow:visible;z-index:2}
 #nowLine{position:absolute;left:0;right:0;height:2px;background:#fff;box-shadow:0 0 8px #fff;pointer-events:none;z-index:3}
@@ -489,6 +491,7 @@ dialog input::-webkit-date-and-time-value{text-align:left}
 /* calendar */
 [data-look=dark] .block{background:var(--fill);color:var(--on-glow);box-shadow:0 0 8px var(--halo)}[data-look=dark] .block.todo{background:#1d1613;color:#fff;box-shadow:inset 0 0 0 1px var(--glow)}
 [data-look=dark] .col.now{background:var(--halo)}[data-look=dark] #days .now{background:var(--halo);box-shadow:inset 0 0 0 1px var(--edge)}
+[data-look=dark] .block.phone{background:#1b1715;color:#fff;box-shadow:inset 3px 0 0 var(--glow),inset 0 0 0 1px hsl(0 0% 100%/.16)}
 [data-look=dark] .block.past,[data-look=dark] .block.done{opacity:1;background:#2c2521;color:#ddd5d0;box-shadow:inset 0 0 0 1px hsl(0 0% 100%/.16)}
 /* pop-ups, messages and the tab bar */
 [data-look=dark] dialog{background:radial-gradient(120% 70% at 0 0,var(--warm),transparent 60%),#0e0a09;border-color:var(--edge);box-shadow:0 0 40px var(--halo)}[data-look=dark] dialog::backdrop{background:rgba(0,0,0,.72)}

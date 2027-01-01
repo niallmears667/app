@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.30">
+<meta name="planner-version" content="v2.40">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -283,6 +283,16 @@
       <div class="row"><button id="syncIn" class="primary grow">Sign in with Google</button><button id="syncSetup" class="grow">Set up</button><button id="syncOut">Sign out</button></div>
       <div class="row" id="syncBeforeRow"><button id="syncBefore" class="grow">Save my copy from before syncing</button></div>
     </section>
+    <section class="tile full" id="garminTile2">
+      <h2>Garmin <span id="garminState"></span></h2>
+      <p id="garminNote2" role="status"></p>
+      <div class="row"><button id="garminGo2" class="primary grow">Update</button><button id="garminSetup2" class="grow">Set up</button></div>
+    </section>
+    <section class="tile full" id="phoneTile">
+      <h2>Phone calendar <span id="phoneState"></span></h2>
+      <p id="phoneNote" role="status"></p>
+      <div class="row"><button id="phoneGo" class="primary grow"></button><button id="phoneOff">Turn off</button></div>
+    </section>
     <section class="tile full">
       <h2>Backup</h2>
       <p id="backupNote"></p>
@@ -316,6 +326,7 @@
       <label><input type="radio" name="kind" value="todo"><span>To-do</span></label>
     </div>
     <label>What<input id="itemText" required autocomplete="off"></label>
+    <label class="check-row"><input type="checkbox" id="itemAllDay">All day</label>
     <div class="pair">
       <label>Date<input id="itemDate" type="date"></label>
       <label id="timeBox">Time<input id="itemTime" type="time"></label>
@@ -490,6 +501,7 @@
 <script src="sync.js"></script>
 <script src="workout.js"></script>
 <script src="muscles.js"></script>
+<script src="calendar.js"></script>
 <script src="app.js"></script>
 <script src="check.js"></script>
 </body>

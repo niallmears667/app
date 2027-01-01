@@ -1,4 +1,4 @@
-const VERSION = 'v2.30';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.40';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -37,7 +37,7 @@ function dayView(k) {
 // Events look like { text, date: '2027-01-05', time: '18:30' }. An empty time means all day.
 // To-dos can have a date and time too, but don't need either.
 const byTime = (a, b) => (a.time || '').localeCompare(b.time || '');
-const eventsOn = k => s.events.filter(e => e.date === k).sort(byTime);
+const eventsOn = k => [...s.events.filter(e => e.date === k), ...phoneOn(k)].sort(byTime);      // yours, then your phone's
 const todosOn = k => s.todos.filter(t => t.date === k).sort(byTime);
 const isTodo = item => s.todos.includes(item);
 const itemsOn = k => [...eventsOn(k), ...todosOn(k)].sort(byTime);   // both, in time order
@@ -94,7 +94,8 @@ function eventRow(e) {
   const now = new Date(), clock = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   const past = e.date < key(now) || (e.date === key(now) && e.time && e.time < clock);
   const li = el('li', past ? 'past' : '');
-  li.append(el('span', 'time', e.time || 'All day'), btn('item', e.text, 'Edit event: ' + e.text, () => openSheet('event', e)));
+  li.append(el('span', 'time', e.time || 'All day'), btn('item', e.text, e.phone ? 'From your phone: ' + e.text : 'Edit event: ' + e.text, () => e.phone ? phoneInfo(e) : openSheet('event', e)));
+  if (e.phone) li.append(el('small', 'from-phone', 'Phone'));
   return li;
 }
 function todoRow(t, canDelete) {
@@ -222,10 +223,10 @@ function block(item) {
   const label = (type === 'event' ? 'Event: ' : 'To-do: ') + item.text + ', ' + dayName(item.date) + (item.time ? ', ' + item.time : '');
   const b = btn('block ' + type + (past ? ' past' : '') + (item.done ? ' done' : ''), '', label, e => {
     e.stopPropagation();
-    if (!justDropped()) openSheet(type, item);
+    if (item.phone) phoneInfo(item); else if (!justDropped()) openSheet(type, item);
   });
   b.append(el('span', '', item.text));
-  b.onpointerdown = e => startDrag(e, item, b);
+  if (item.phone) b.classList.add('phone'); else b.onpointerdown = e => startDrag(e, item, b);
   return b;
 }
 
@@ -250,7 +251,7 @@ addEventListener('resize', () => { if (!drag) drawCalendar(); });
 
 function drawCalendar() {
   const dates = weekDates(weekOffset), keys = dates.map(key), now = new Date(), nowKey = key(now);
-  const times = [...s.events, ...s.todos].filter(e => e.time && keys.includes(e.date)).map(e => toMins(e.time));
+  const times = [...s.events, ...s.todos, ...keys.flatMap(phoneOn)].filter(e => e.time && keys.includes(e.date)).map(e => toMins(e.time));
   calStart = Math.min(6, ...times.map(m => Math.floor(m / 60)));
 
   $('calHead').replaceChildren(el('span'), ...dates.map(d => {
@@ -837,6 +838,7 @@ function drawGarmin() {
   $('garminGo').hidden = !r;
   $('garminGo').disabled = syncing;
   $('garminSetup').textContent = r ? 'Settings' : 'Set up';
+  drawConnections();
 }
 // Updates by itself when you open the app, at most every 30 minutes
 function autoGarmin() { const r = relay(); if (r?.at && navigator.onLine && Date.now() - r.at > 18e5) syncGarmin(); }
@@ -1047,6 +1049,7 @@ let drawnDay = key(new Date());
 setInterval(() => {
   if (document.hidden) return;
   if (drawnDay !== key(new Date()) && !drag) render();
+  autoPhone();
   autoJoke();
 }, 6e4);
 addEventListener('online', () => { jokeTried = 0; autoJoke(); });
@@ -1069,7 +1072,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync(); drawConnections();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1232,9 +1235,20 @@ const kind = () => $('itemForm').elements.kind.value;
 function showKind() {
   const event = kind() === 'event';
   $('itemDate').required = event;
-  $('itemHint').textContent = event ? 'Leave the time empty for an all-day event.' : 'Date and time are optional. With no date, it stays on Today.';
+  // Events usually have a time and to-dos usually don't, so start that way until you choose
+  if (!editing && !allDayChosen) $('itemAllDay').checked = !event;
+  showAllDay();
 }
-function openSheet(type, item, date, time) {
+let allDayChosen = false;
+function showAllDay() {
+  const all = $('itemAllDay').checked;
+  $('timeBox').hidden = $('lengthBox').hidden = all;
+  $('itemTime').required = !all;
+  // Turning it off suggests a time: the next hour if it's today, otherwise 9 o'clock
+  if (!all && !$('itemTime').value) $('itemTime').value = $('itemDate').value && $('itemDate').value !== key(new Date()) ? '09:00' : toTime(Math.min(new Date().getHours() + 1, 23) * 60);
+  $('itemHint').textContent = kind() === 'event' ? '' : 'The date is optional. With no date, it stays on Today.';
+}
+function openSheet(type, item, date, time, allDay) {
   editing = item;
   $('itemForm').elements.kind.value = type;
   
@@ -1244,10 +1258,13 @@ function openSheet(type, item, date, time) {
   $('itemDate').value = item ? item.date || '' : date;
   $('itemTime').value = item?.time || time || '';
   $('itemMins').value = item?.mins || 60;
+  allDayChosen = !!item || !!time || !!allDay;
+  $('itemAllDay').checked = item ? !item.time : !!allDay;
   showKind();
   $('sheet').showModal();
 }
 $('kinds').onchange = showKind;
+$('itemAllDay').onchange = () => { allDayChosen = true; showAllDay(); };
 $('itemCancel').onclick = () => $('sheet').close();
 for (const d of document.querySelectorAll('dialog')) d.onclick = e => {   // tapping outside closes it
   const b = d.getBoundingClientRect();
@@ -1265,7 +1282,7 @@ $('itemForm').onsubmit = e => {
   if (!text) return;
   const item = editing || {};
   item.text = text;
-  item.time = $('itemTime').value;
+  item.time = $('itemAllDay').checked ? '' : $('itemTime').value;
   item.mins = +$('itemMins').value;
   item.date = $('itemDate').value || (item.time ? key(new Date()) : '');   // a time with no date means today
   const list = event ? s.events : s.todos, other = event ? s.todos : s.events;
@@ -1417,7 +1434,7 @@ $('calGrid').onclick = e => {
 };
 $('calAll').onclick = e => {
   const col = e.target.closest('.col');
-  if (col && !justDropped()) openSheet('event', null, col.dataset.date);
+  if (col && !justDropped()) openSheet('event', null, col.dataset.date, '', true);      // the all-day row
 };
 
 let toastTimer;
@@ -1450,17 +1467,17 @@ function toast(text, undo) {
   }
   if (!ref) startStore();
   $('status').textContent = note;
-  syncButtons(); workoutButtons(); muscleButtons();
+  syncButtons(); workoutButtons(); muscleButtons(); connectionButtons();
   document.body.classList.remove('wait');
   themeButtons(); applyTheme();
   $('version').textContent = 'Planner ' + VERSION;
   showTab(tab);
   if (signedIn && hasPass()) readSheet();
-  autoGarmin(); autoWeather(); autoJoke();
+  autoGarmin(); autoPhone(); autoWeather(); autoJoke();
   if (!ref) startSync(); else $('syncTile').hidden = true;
 })();
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !document.body.classList.contains('wait')) { render(); autoGarmin(); autoWeather(); autoJoke(); if (cloud) send(); }
+  if (!document.hidden && !document.body.classList.contains('wait')) { render(); autoGarmin(); autoPhone(); autoWeather(); autoJoke(); if (cloud) send(); }
 });
 
 // ---------- 8. WORK OFFLINE ----------
