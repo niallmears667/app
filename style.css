@@ -237,6 +237,51 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 .track{height:8px;border-radius:4px;margin-top:12px;background:hsl(var(--h) calc(60%*var(--sat)) 80%/.2);overflow:hidden}
 .track i{display:block;height:100%;border-radius:4px;background:var(--level);transition:width .6s ease-out}
 
+/* Workout log */
+#workoutGo{min-height:60px;font-size:1.1rem}
+#workoutNow{margin:0 0 10px}#workoutList{margin-top:6px}
+#workoutList li+li,#pickList li+li,#progAll li+li{border-top:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.16)}
+#workoutList .item,#pickList .item{min-height:54px;font-weight:600}#workoutList small,#pickList small{display:block}
+.chev{color:var(--soft);font-size:1.3rem}
+#gymSheet{width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0 auto;padding:0;border:0;border-radius:0;overscroll-behavior:contain}
+#gymSheet[open]{display:flex;flex-direction:column}
+.gymTop{display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;border-bottom:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.2)}
+.gymTop div{flex:1;min-width:0}#gymBack{width:48px;padding:0;font-size:1.4rem}
+#gymBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px}
+#gymDone,#lastSets{display:flex;flex-wrap:wrap;gap:8px}#gymDone{margin-bottom:12px}
+#gymDone button{font-size:.85rem;padding:0 12px}#gymDone [aria-pressed=true]{background:hsl(var(--h) calc(100%*var(--sat)) 81%/.28);border-color:var(--glow);color:inherit}
+.last{padding:10px 12px 12px;border-radius:16px;background:hsl(var(--h) calc(100%*var(--sat)) 81%/.09)}
+.last h3{margin:0 0 8px;align-items:center;min-height:44px}#lastSets button{font-variant-numeric:tabular-nums;font-weight:500}#lastSets .used{opacity:.55}
+#gymSets li{border-radius:12px;padding-left:10px}#gymSets .editing{background:hsl(var(--h) calc(100%*var(--sat)) 77%/.2);box-shadow:inset 0 0 0 1px var(--glow)}
+#gymSets .item{display:flex;align-items:center;gap:14px;min-height:52px;font-variant-numeric:tabular-nums}#gymSets .item b{font-size:1.15rem;flex:1}#gymSets .del{width:52px;min-height:52px}
+#gymMore summary::after,#progBody summary::after{content:"▾";margin-left:8px}details[open]>summary::after{transform:rotate(180deg)}
+#gymMore{margin-top:18px;font-size:.9rem;color:var(--soft)}#gymMore summary,#progBody summary{min-height:44px;display:flex;align-items:center;cursor:pointer}#gymMore button{width:100%;margin-top:10px;color:var(--ink)}
+#gymPad,#pickForm{padding:10px 14px calc(env(safe-area-inset-bottom) + 12px);border-top:1.5px solid var(--edge);background:hsl(var(--h) calc(70%*var(--sat)) 9%);display:flex;flex-direction:column;gap:8px}
+#gymSwap{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;text-align:left}#gymSwap b{overflow-wrap:anywhere}
+.dial{display:grid;grid-template-columns:72px 1fr 72px;gap:8px}
+.dial button{min-height:60px;font-size:1.7rem;font-weight:400;padding:0;user-select:none;-webkit-user-select:none}
+.dial label{flex-direction:row;align-items:center;justify-content:center;gap:6px;font-size:1rem}
+.dial input{width:5.2ch;box-sizing:content-box;padding:0 4px;min-height:58px;text-align:center;font-size:1.9rem;font-weight:500;font-variant-numeric:tabular-nums}
+#gymPad .row,#pickForm .row{margin:0}#setLog{min-height:64px;font-size:1.15rem}#setCancel{min-height:64px}
+#pickForm input#pickName{flex:1;min-height:54px}#pickNew{display:flex;flex-direction:column;gap:6px}#pickAdd{min-height:54px;overflow-wrap:anywhere}
+#gymSheet #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 76px)}
+@media(min-width:700px){#gymSheet{width:480px;height:min(100dvh - 40px,860px);margin:auto;border:1.5px solid var(--edge);border-radius:24px}}
+@media(max-height:640px){.dial button,.dial input{min-height:50px}#setLog,#setCancel{min-height:54px}}
+
+/* Progress */
+#progBody .pair select{flex:1;min-width:0}
+#progKinds{display:flex;gap:6px;margin:10px 0}#progKinds button{flex:1;padding:4px 6px;font-size:.85rem;line-height:1.15}
+#progKinds [aria-pressed=true]{background:var(--glow);color:var(--on-glow)}
+#progChart svg{display:block;width:100%;margin-top:8px;touch-action:pan-y;cursor:pointer;overflow:visible}
+#progChart .grid{stroke:hsl(var(--h) calc(60%*var(--sat)) 80%/.2)}#progChart .here{stroke:hsl(var(--h) calc(60%*var(--sat)) 80%/.45);stroke-dasharray:3 4}
+#progChart .trend{fill:none;stroke:var(--glow);stroke-width:2;stroke-linejoin:round}
+#progChart .dot{fill:var(--glow);stroke:hsl(var(--h) calc(70%*var(--sat)) 9%);stroke-width:2}#progChart .on{fill:#fff}
+#progChart text{fill:var(--soft);font-size:11px}
+#progStats{width:100%;border-collapse:collapse;margin-top:14px;font-variant-numeric:tabular-nums}
+#progStats th,#progStats td{text-align:left;vertical-align:top;padding:8px 8px 8px 0;font-weight:600}#progStats thead th{font-size:.8rem;font-weight:500;color:var(--soft);padding-top:0}
+#progStats tbody tr{border-top:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.16)}#progStats tbody th{font-weight:500;font-size:.9rem}#progStats small{display:block;font-size:.78rem}
+#progAll li{align-items:flex-start;padding:8px 0;font-size:.9rem}#progAll b{width:84px;flex:none;font-weight:500}#progAll span{color:var(--soft)}
+
 /* Sync */
 textarea{font:13px/1.4 ui-monospace,Consolas,Menlo,monospace;color:var(--ink);width:100%;padding:10px 12px;border-radius:14px;border:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.25);background:hsl(var(--h) calc(100%*var(--sat)) 4%/.35);resize:vertical}
 #fireConfig{font-size:16px}

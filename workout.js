@@ -1,0 +1,308 @@
+// ---------- WORKOUT LOG AND PROGRESS ----------
+// A workout looks like { date, start, end, sets: [{ x: exercise id, kg, reps }] }. No "end" means it's still going.
+// An exercise looks like { name, body }. body: true means bodyweight, so only reps are logged
+const STARTERS = [['Bench press'], ['Squat'], ['Deadlift'], ['Overhead press'], ['Barbell row'], ['Lat pulldown'], ['Leg press'], ['Dumbbell curl'], ['Incline dumbbell press'],
+  ['Seated cable row'], ['Triceps pushdown'], ['Lateral raise'], ['Leg curl'], ['Leg extension'], ['Calf raise'],
+  ['Press-up', true], ['Pull-up', true], ['Chin-up', true], ['Dip', true], ['Sit-up', true]];
+const round2 = n => Math.round(n * 100) / 100;
+const goodWorkout = w => /^\d{4}-\d\d-\d\d$/.test(w.date) && Number.isFinite(w.start) && (w.end === undefined || Number.isFinite(w.end)) && Array.isArray(w.sets)
+  && w.sets.every(t => t && typeof t.x === 'string' && Number.isFinite(t.reps) && t.reps > 0 && (t.kg === null || t.kg === undefined || (Number.isFinite(t.kg) && t.kg >= 0)));
+// The same name always gets the same id, so an exercise added on two devices is still one exercise
+function exerciseFor(name, body) {
+  const old = s.exercises.find(x => low(x.name) === low(name));
+  if (old) return old;
+  let id; for (let n = 0; !id; n++) { const h = hash(entryKey('exercise', { name }) + n); if (!s.exercises.some(x => x.id === h)) id = h; }
+  return { id, name, body: !!body };             // only added to your list once you log a set
+}
+const exercise = id => s.exercises.find(x => x.id === id) || { id, name: 'Deleted exercise', body: false };
+const byStart = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start;
+const worked = k => s.workouts.some(w => w.date === k && w.sets.length);
+const activeWorkout = () => s.workouts.filter(w => !w.end).sort(byStart).at(-1);
+const setsOf = (w, id) => w.sets.filter(t => t.x === id);
+const setWords = (t, x = exercise(t.x)) => x.body || t.kg === null || t.kg === undefined ? plural(t.reps, 'rep') : numText(t.kg) + ' kg × ' + t.reps;
+const shortDay = (k, more) => toDate(k).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...more });
+const minutes = w => { const m = Math.round((w.end - w.start) / 6e4); return key(new Date(w.start)) === w.date && m > 0 && m < 360 ? m : 0; };
+// The sets from the most recent earlier workout that had this exercise
+function lastTime(id, w) {
+  const old = s.workouts.filter(o => o !== w && byStart(o, w) < 0 && o.sets.some(t => t.x === id)).sort(byStart).at(-1);
+  return old && { date: old.date, sets: setsOf(old, id) };
+}
+
+// ---- The Workout box on the Fitness page ----
+let allWorkouts = false;
+function drawWorkouts() {
+  const w = activeWorkout(), today = key(new Date()), done = s.workouts.filter(x => x.end).sort(byStart).reverse(), shown = allWorkouts ? done : done.slice(0, 3);
+  $('workoutGo').textContent = w ? 'Continue workout' : 'Start workout';
+  $('workoutNow').textContent = !w ? '' : (w.date === today ? 'In progress: ' : 'Not finished, from ' + shortDay(w.date) + ': ') + plural(w.sets.length, 'set') + ' so far.';
+  $('workoutNow').hidden = !w;
+  $('workoutList').replaceChildren(...shown.map(x => {
+    const li = el('li'), count = new Set(x.sets.map(t => t.x)).size, m = minutes(x), b = btn('item', shortDay(x.date), 'Open workout from ' + shortDay(x.date), () => openWorkout(x));
+    b.append(el('small', '', plural(count, 'exercise') + ', ' + plural(x.sets.length, 'set') + (m ? ', ' + m + ' min' : '')));
+    li.append(b, el('span', 'chev', '›'));
+    return li;
+  }));
+  $('workoutAll').hidden = done.length <= 3;
+  $('workoutAll').textContent = allWorkouts ? 'Show fewer' : 'Show all ' + done.length;
+  if ($('gymSheet').open && gymW) drawGym();
+  drawProgress();
+}
+
+// ---- Logging, full screen, with everything you tap near the bottom ----
+let gymW = null, gymX = null, editSet = null, picking = false, loggedAt = 0;
+function openWorkout(w) {
+  gymW = w; editSet = null;
+  const lastSet = w.sets.at(-1);
+  gymX = lastSet ? exercise(lastSet.x) : null;
+  picking = !gymX;
+  $('pickName').value = ''; $('gymProblem').textContent = ''; $('gymMore').open = false;
+  if (gymX) fillFrom(lastSet);
+  drawGym();
+  $('gymSheet').showModal();
+  document.activeElement?.blur();                // don't bring the keyboard up straight away
+}
+function startWorkout() {
+  let w = activeWorkout();
+  if (!w) { w = { id: randomId(), n: nextN(), date: key(new Date()), start: Date.now(), sets: [] }; s.workouts.push(w); change(); }
+  openWorkout(w);
+}
+function fillFrom(t) { if (t) { $('setKg').value = t.kg ?? ''; $('setReps').value = t.reps; } }
+function chooseExercise(x) {
+  gymX = x; picking = false; editSet = null; $('pickName').value = ''; $('pickBody').checked = false; $('gymProblem').textContent = '';
+  const now = setsOf(gymW, x.id).at(-1), before = lastTime(x.id, gymW)?.sets[0];
+  $('setKg').value = ''; $('setReps').value = '';
+  fillFrom(now || before);
+  drawGym();
+  $('gymBody').scrollTop = 0;
+}
+function drawGym() {
+  const w = gymW, x = gymX;
+  if (!s.workouts.includes(w)) { $('gymSheet').close(); return; }       // deleted on another device
+  const live = !w.end;
+  $('gymTitle').textContent = live ? 'Workout' : shortDay(w.date);
+  drawTime();
+  $('gymFinish').textContent = live ? 'Finish' : 'Done';
+  $('gymLog').hidden = $('gymPad').hidden = picking;
+  $('gymPick').hidden = $('pickForm').hidden = !picking;
+  if (document.activeElement !== $('gymDate')) $('gymDate').value = w.date;
+  $('gymDate').max = key(new Date());
+  if (picking) return drawPicker();
+
+  const ids = [...new Set(w.sets.map(t => t.x))];
+  $('gymDone').hidden = ids.length < 2 && (!ids.length || ids[0] === x.id);
+  $('gymDone').replaceChildren(...ids.map(id => {
+    const b = btn('', exercise(id).name + ' · ' + setsOf(w, id).length, '', () => chooseExercise(exercise(id)));
+    b.setAttribute('aria-pressed', id === x.id);
+    return b;
+  }));
+  const before = lastTime(x.id, w), mine = setsOf(w, x.id), rest = before ? before.sets.slice(mine.length) : [];
+  $('lastHead').textContent = before ? 'Last time, ' + shortDay(before.date) : 'Last time';
+  $('lastNone').hidden = !!before;
+  $('lastSets').replaceChildren(...(before?.sets || []).map((t, i) => {
+    const b = btn(i < mine.length ? 'used' : '', setWords(t, x), 'Use ' + setWords(t, x), () => { editSet = null; fillFrom(t); drawGym(); });
+    return b;
+  }));
+  $('copyLast').hidden = !rest.length;
+  $('copyLast').textContent = mine.length ? 'Copy the other ' + rest.length : before?.sets.length === 1 ? 'Copy it' : 'Copy all ' + rest.length;
+  $('setsHead').textContent = live ? 'This workout' : 'Sets';
+  $('gymSets').replaceChildren(...(mine.length ? mine.map((t, i) => {
+    const li = el('li', t === editSet ? 'editing' : ''), b = btn('item', '', 'Edit set ' + (i + 1) + ': ' + setWords(t, x), () => { editSet = t; fillFrom(t); $('gymProblem').textContent = ''; drawGym(); });
+    b.append(el('small', '', i + 1), el('b', '', setWords(t, x)), el('small', 'edit', 'Edit'));
+    li.append(b, btn('del', '×', 'Delete set ' + (i + 1), () => removeSet(t)));
+    return li;
+  }) : [el('li', 'empty', 'No sets yet.')]));
+
+  $('gymName').textContent = x.name;
+  $('kgBox').hidden = !!x.body;
+  $('setCancel').hidden = !editSet;
+  drawLogButton();
+}
+// These two change by themselves, so they're updated alone. Redrawing the list could lose a tap
+function drawTime() {
+  const w = gymW, sets = plural(w.sets.length, 'set');
+  $('gymTime').textContent = w.end ? sets + (minutes(w) ? ', ' + minutes(w) + ' min' : '')
+    : (w.date === key(new Date()) ? Math.max(0, Math.floor((Date.now() - w.start) / 6e4)) + ' min, ' : shortDay(w.date) + ', ') + sets;
+}
+function drawLogButton() {
+  const mine = setsOf(gymW, gymX.id);
+  $('setLog').textContent = editSet ? 'Save set ' + (mine.indexOf(editSet) + 1) : Date.now() - loggedAt < 1200 ? '✓ Set ' + mine.length + ' logged' : 'Log set ' + (mine.length + 1);
+}
+function drawPicker() {
+  const find = low($('pickName').value), used = new Map();
+  for (const w of [...s.workouts].sort(byStart)) for (const t of w.sets) { used.delete(t.x); used.set(t.x, w.date); }        // most recent last
+  const mine = [...used.keys()].reverse().map(exercise).concat(s.exercises.filter(x => !used.has(x.id)));
+  const rest = STARTERS.filter(([n]) => !mine.some(x => low(x.name) === low(n))).map(([name, body]) => ({ name, body: !!body }));
+  const hit = x => low(x.name).includes(find), rows = [...mine.filter(hit), ...rest.filter(hit)];
+  $('pickList').replaceChildren(...rows.map(x => {
+    const li = el('li'), b = btn('item', x.name, '', () => chooseExercise(x.id ? x : exerciseFor(x.name, x.body)));
+    b.append(el('small', '', (used.has(x.id) ? 'Last done ' + shortDay(used.get(x.id)) : x.id ? 'Yours' : 'Suggestion') + (x.body ? ' · bodyweight' : '')));
+    li.append(b);
+    return li;
+  }));
+  if (!rows.length) $('pickList').append(el('li', 'empty', 'No match. Add it below.'));
+  const exact = rows.some(x => low(x.name) === find);
+  $('pickNew').hidden = !find || exact;
+  $('pickAdd').textContent = 'Add “' + $('pickName').value.trim() + '”';
+  $('pickBack').hidden = !gymX;
+}
+function logSet() {
+  const x = gymX, kg = x.body ? null : $('setKg').value === '' ? NaN : round2(+$('setKg').value), reps = +$('setReps').value;
+  const problem = !x.body && !(kg > 0) ? 'Enter a weight above 0 kg.' : kg > 1000 ? 'That weight looks too high.' : !Number.isInteger(reps) || reps < 1 || reps > 1000 ? 'Enter the reps as a whole number.' : '';
+  $('gymProblem').textContent = problem;
+  if (problem || (!editSet && Date.now() - loggedAt < 350)) return;     // a double tap counts once
+  document.activeElement?.blur();
+  if (editSet) { editSet.kg = kg; editSet.reps = reps; if (!gymW.sets.includes(editSet)) gymW.sets.push(editSet); editSet = null; }
+  else { addSets([{ kg, reps }]); loggedAt = Date.now(); setTimeout(() => { if ($('gymSheet').open && !picking) drawLogButton(); }, 1250); navigator.vibrate?.(15); }
+  keep(s.workouts, gymW); change();
+  $('gymSets').lastElementChild?.scrollIntoView({ block: 'nearest' });
+}
+function addSets(list) {
+  keep(s.exercises, gymX);
+  const day = s.days[gymW.date]; if (day?.noGym) delete day.noGym;       // logging a set means you went
+  const added = list.map(t => ({ id: randomId(), n: nextN(), x: gymX.id, kg: t.kg ?? null, reps: t.reps }));
+  gymW.sets.push(...added);
+  return added;
+}
+function removeSet(t) {
+  const w = gymW, i = w.sets.indexOf(t);
+  drop(w.sets, t); if (editSet === t) editSet = null;
+  change();
+  toast('Set deleted', () => { w.sets.splice(i, 0, t); keep(s.workouts, w); change(); });
+}
+function finishWorkout() {
+  const w = gymW;
+  if (!w.sets.length) { drop(s.workouts, w); change(); toast('Nothing was logged, so nothing was saved.'); }
+  else if (!w.end) {
+    // If you forgot to finish, it ends at your last set
+    w.end = Math.max(w.start + 1, w.date === key(new Date()) ? Date.now() : Math.max(...w.sets.map(t => t.n || 0)));
+    change(); toast('Workout saved: ' + plural(w.sets.length, 'set') + '.');
+  }
+  $('gymSheet').close();
+}
+function nudge(box, by) { const v = Math.max(0, round2((+box.value || 0) + by)); box.value = v; $('gymProblem').textContent = ''; }
+
+// ---- Progress ----
+// Epley's formula for a one-rep max: weight × (1 + reps ÷ 30). One rep is simply that weight
+const epley = (kg, reps) => reps === 1 ? kg : kg * (1 + reps / 30);
+const kgText = n => numText(Math.round(n * 10) / 10) + ' kg';
+const MEASURES = {
+  top: ['Heaviest', kgText], max: ['Est. 1-rep max', kgText], volume: ['Volume', n => Math.round(n).toLocaleString('en-GB') + ' kg'],
+  reps: ['Most reps', n => plural(n, 'rep')], total: ['Total reps', n => plural(n, 'rep')]
+};
+const measuresFor = x => x.body ? ['reps', 'total'] : ['top', 'max', 'volume'];
+// One row per day the exercise was done
+function sessions(x) {
+  const days = new Map();
+  for (const w of [...s.workouts].sort(byStart)) for (const t of setsOf(w, x.id)) {
+    const d = days.get(w.date) || { date: w.date, top: 0, max: 0, volume: 0, reps: 0, total: 0, sets: [] }, kg = t.kg || 0;
+    if (kg > d.top) { d.top = kg; d.topReps = t.reps; }
+    d.max = Math.max(d.max, epley(kg, t.reps)); d.volume += kg * t.reps;
+    d.reps = Math.max(d.reps, t.reps); d.total += t.reps; d.sets.push(t);
+    days.set(w.date, d);
+  }
+  return [...days.values()];
+}
+let progX = null, progM = 'top', progAt = null;     // the exercise, measure and point being looked at
+function drawProgress() {
+  const last = new Map();
+  for (const w of [...s.workouts].sort(byStart)) for (const t of w.sets) { last.delete(t.x); last.set(t.x, 1); }
+  const ids = [...last.keys()];
+  $('progNone').hidden = !!ids.length; $('progBody').hidden = !ids.length;
+  if (!ids.length) return;
+  if (!ids.includes(progX)) { progX = ids.at(-1); progAt = null; }
+  const x = exercise(progX), rows = sessions(x), measures = measuresFor(x);
+  if (!measures.includes(progM)) progM = measures[0];
+  if (document.activeElement !== $('progPick')) {
+    $('progPick').replaceChildren(...ids.map(exercise).sort((a, b) => a.name.localeCompare(b.name)).map(e => { const o = el('option', '', e.name); o.value = e.id; return o; }));
+    $('progPick').value = progX;
+  }
+  $('progKinds').replaceChildren(...measures.map(m => { const b = btn('', MEASURES[m][0], '', () => { progM = m; drawProgress(); }); b.setAttribute('aria-pressed', m === progM); return b; }));
+  lineChart($('progChart'), rows.map(r => ({ date: r.date, value: r[progM] })), MEASURES[progM][1], x.name + ', ' + MEASURES[progM][0]);
+
+  const first = rows[0], now = rows.at(-1);
+  $('progTable').replaceChildren(...measures.map(m => {
+    const [name, show] = MEASURES[m], best = rows.reduce((a, b) => b[m] > a[m] ? b : a), gap = now[m] - first[m], pc = first[m] ? Math.round(gap / first[m] * 100) : 0;
+    const tr = el('tr'), th = el('th', '', name), b = el('td', '', show(best[m])), c = el('td');
+    th.scope = 'row';
+    b.append(el('small', '', (m === 'top' ? '× ' + best.topReps + ', ' : '') + shortDay(best.date, { weekday: undefined })));
+    const small = show(Math.abs(gap));
+    c.append(rows.length < 2 ? '–' : small === show(0) ? 'No change' : (gap > 0 ? '+' : '−') + small);
+    if (rows.length > 1 && small !== show(0)) c.append(el('small', '', (gap > 0 ? '▲ ' : '▼ ') + Math.abs(pc) + '%'));
+    tr.append(th, b, c);
+    return tr;
+  }));
+  $('progSince').textContent = rows.length < 2 ? 'Do this exercise on another day to see your change.' : 'Change compares your first time (' + shortDay(first.date, { weekday: undefined, year: 'numeric' }) + ') with your latest (' + shortDay(now.date, { weekday: undefined }) + ').';
+  $('progEpley').hidden = !!x.body;
+  $('progAll').replaceChildren(...[...rows].reverse().map(r => { const li = el('li'); li.append(el('b', '', shortDay(r.date)), el('span', '', r.sets.map(t => setWords(t, x)).join(', '))); return li; }));
+}
+// A line with a dot for each day. Tap or slide along it to read a value
+function lineChart(box, points, show, name) {
+  const W = box.clientWidth, H = 170, L = 46, R = 12, T = 10, B = 24;
+  if (!W) return;                       // the page isn't showing
+  const at = Math.min(progAt ?? points.length - 1, points.length - 1), values = points.map(p => p.value);
+  let lo = Math.min(...values), hi = Math.max(...values);
+  const spread = hi - lo || hi * .2 || 1, pow = 10 ** Math.floor(Math.log10(spread / 2)), step = [1, 2, 2.5, 5, 10].find(n => n * pow >= spread / 2) * pow;
+  lo = Math.max(0, Math.floor(lo / step) * step); hi = Math.ceil(hi / step) * step; if (hi === lo) { hi += step; lo = Math.max(0, lo - step); }
+  const day = p => toDate(p.date).getTime(), t0 = day(points[0]), t1 = day(points.at(-1));
+  const X = p => t1 === t0 ? (L + W - R) / 2 : L + 8 + (day(p) - t0) / (t1 - t0) * (W - L - R - 16), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const make = (tag, attrs, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; svg.append(e); return e; };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.setAttribute('tabindex', 0); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', name + '. ' + points.length + ' days, latest ' + show(values.at(-1)) + '. Use the arrow keys to read each day.');
+  for (let v = lo; v <= hi + step / 1e3; v += step) { make('line', { class: 'grid', x1: L, x2: W - R, y1: Y(v), y2: Y(v) }); make('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, v >= 10000 ? numText(v / 1000) + 'k' : numText(v)); }
+  const label = p => shortDay(p.date, { weekday: undefined });
+  if (t1 === t0) make('text', { x: X(points[0]), y: H - 6, 'text-anchor': 'middle' }, label(points[0]));
+  else { make('text', { x: L, y: H - 6 }, label(points[0])); make('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, label(points.at(-1))); }
+  make('line', { class: 'here', x1: X(points[at]), x2: X(points[at]), y1: T, y2: H - B });
+  if (points.length > 1) make('path', { class: 'trend', d: 'M' + points.map(p => X(p).toFixed(1) + ' ' + Y(p.value).toFixed(1)).join('L') });
+  points.forEach((p, i) => { if (points.length <= 40 || i === at) make('circle', { class: i === at ? 'dot on' : 'dot', cx: X(p), cy: Y(p.value), r: i === at ? 6 : 4 }); });
+  const read = el('div', 'readout', show(values[at]) + ' ');
+  read.append(el('small', '', shortDay(points[at].date, { year: points[at].date.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' })));
+  const pick = e => {
+    const x = e.clientX - svg.getBoundingClientRect().left, i = points.reduce((a, p, j) => Math.abs(X(p) - x) < Math.abs(X(points[a]) - x) ? j : a, 0);
+    if (i !== at) { progAt = i === points.length - 1 ? null : i; drawProgress(); }
+  };
+  svg.onpointerdown = pick;
+  svg.onpointermove = e => { if (e.pointerType === 'mouse' || e.buttons) pick(e); };
+  svg.onkeydown = e => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!by) return;
+    e.preventDefault(); const i = Math.max(0, Math.min(points.length - 1, at + by)); progAt = i === points.length - 1 ? null : i; drawProgress(); box.querySelector('svg')?.focus();
+  };
+  box.replaceChildren(read, svg);
+}
+
+function workoutButtons() {
+  $('workoutGo').onclick = startWorkout;
+  $('workoutAll').onclick = () => { allWorkouts = !allWorkouts; drawWorkouts(); };
+  $('gymBack').onclick = () => { if (!gymW.sets.length) finishWorkout(); else $('gymSheet').close(); };      // a workout that's going stays going
+  $('gymFinish').onclick = finishWorkout;
+  $('gymSwap').onclick = () => { picking = true; editSet = null; drawGym(); $('gymBody').scrollTop = 0; };
+  $('pickBack').onclick = () => { picking = false; drawGym(); };
+  $('pickName').oninput = drawPicker;
+  $('pickForm').onsubmit = e => {
+    e.preventDefault();
+    const name = $('pickName').value.trim(); if (!name) return;
+    const starter = STARTERS.find(([n]) => low(n) === low(name));
+    chooseExercise(exerciseFor(starter ? starter[0] : name, starter ? starter[1] : $('pickBody').checked));
+  };
+  $('kgLess').onclick = () => nudge($('setKg'), -2.5); $('kgMore').onclick = () => nudge($('setKg'), 2.5);
+  $('repsLess').onclick = () => nudge($('setReps'), -1); $('repsMore').onclick = () => nudge($('setReps'), 1);
+  for (const id of ['setKg', 'setReps']) { $(id).onfocus = () => $(id).select(); $(id).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $(id).blur(); } }; }
+  $('setLog').onclick = logSet;
+  $('setCancel').onclick = () => { editSet = null; fillFrom(setsOf(gymW, gymX.id).at(-1)); $('gymProblem').textContent = ''; drawGym(); };
+  $('copyLast').onclick = () => {
+    const w = gymW, before = lastTime(gymX.id, w), added = addSets(before.sets.slice(setsOf(w, gymX.id).length));
+    keep(s.workouts, w); fillFrom(added.at(-1)); change();
+    toast(plural(added.length, 'set') + ' copied', () => { for (const t of added) drop(w.sets, t); change(); });
+  };
+  $('gymDate').onchange = e => { if (e.target.value && e.target.value <= key(new Date())) { gymW.date = e.target.value; change(); } else e.target.value = gymW.date; };
+  $('gymDelete').onclick = () => { if (confirm('Delete this whole workout?')) { drop(s.workouts, gymW); $('gymSheet').close(); change(); } };
+  $('progPick').onchange = e => { progX = e.target.value; progAt = null; e.target.blur(); drawProgress(); };
+  $('progRename').onclick = () => {
+    const x = exercise(progX), name = prompt('New name for “' + x.name + '”', x.name)?.trim();
+    if (!name || name === x.name || !s.exercises.includes(x)) return;
+    if (s.exercises.some(y => y !== x && low(y.name) === low(name))) return toast('You already have an exercise called “' + name + '”.');
+    x.name = name; change();
+  };
+  addEventListener('resize', () => { if (tab === 'fitness') drawProgress(); });
+  setInterval(() => { if ($('gymSheet').open && !document.hidden) drawTime(); }, 3e4);      // keeps the minutes up to date
+}

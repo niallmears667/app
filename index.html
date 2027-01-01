@@ -117,7 +117,14 @@
   <!-- FITNESS -->
   <div class="view" id="view-fitness" hidden>
     <div class="side">
-    <section style="order:1" class="tile lit full">
+    <section style="order:1" class="tile deep full" id="workoutTile">
+      <h2>Workout</h2>
+      <p id="workoutNow"></p>
+      <button id="workoutGo" class="primary">Start workout</button>
+      <ul id="workoutList"></ul>
+      <div class="row"><button id="workoutAll" class="grow"></button></div>
+    </section>
+    <section style="order:3" class="tile lit full">
       <table id="totals">
         <thead><tr><td></td><th scope="col">This week</th><th scope="col">This month</th><th scope="col">2027</th></tr></thead>
         <tbody>
@@ -127,38 +134,51 @@
       </table>
       <p id="totalsNote"></p>
     </section>
-    <section style="order:2" class="tile deep full" id="dayTile">
+    <section style="order:4" class="tile deep full" id="dayTile">
       <h2><label for="fitDate">Day to add or correct</label></h2>
       <div class="weeknav"><button id="prevDay" aria-label="Day before">‹</button><input id="fitDate" type="date"><button id="nextDay" aria-label="Day after">›</button></div>
       <div class="week" id="week"></div>
       <p id="fitDayNote"></p>
     </section>
-    <button style="order:3" class="tile toggle" id="gym" aria-pressed="false">
+    <button style="order:5" class="tile toggle" id="gym" aria-pressed="false">
       <span class="h2" id="gymLabel">Gym today</span>
       <span class="tick" aria-hidden="true"></span>
       <span class="note" id="gymNote"></span>
     </button>
-    <section style="order:4" class="tile">
+    <section style="order:6" class="tile">
       <h2><label for="km" id="kmLabel">Run today</label></h2>
       <div class="field"><input id="km" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0"><small>km</small></div>
       <p id="kmNote"></p>
     </section>
-    <section style="order:8" class="tile full">
+    <section style="order:10" class="tile full">
       <h2>Garmin</h2>
       <p id="garminNote" role="status"></p>
       <div class="row"><button id="garminGo" class="primary grow">Update</button><button id="garminSetup" class="grow">Set up</button></div>
     </section>
     </div>
     <div class="side">
-    <section style="order:5" class="tile deep full" id="runChartTile">
+    <section style="order:2" class="tile deep full" id="progTile">
+      <h2>Progress</h2>
+      <p id="progNone">Log a workout and your progress for each exercise will appear here.</p>
+      <div id="progBody">
+        <div class="pair"><select id="progPick" aria-label="Exercise"></select><button id="progRename">Rename</button></div>
+        <div id="progKinds" role="group" aria-label="What to show"></div>
+        <div id="progChart"></div>
+        <table id="progStats"><thead><tr><td></td><th scope="col">Personal best</th><th scope="col">Since you started</th></tr></thead><tbody id="progTable"></tbody></table>
+        <p id="progSince"></p>
+        <p id="progEpley">The one-rep max is an estimate (Epley): weight × (1 + reps ÷ 30). It’s most reliable at 10 reps or fewer.</p>
+        <details><summary>Every session</summary><ul id="progAll"></ul></details>
+      </div>
+    </section>
+    <section style="order:7" class="tile deep full" id="runChartTile">
       <h2>Running, last 8 weeks</h2>
       <div id="runChart"></div>
     </section>
-    <section style="order:6" class="tile deep full" id="stepsChartTile">
+    <section style="order:8" class="tile deep full" id="stepsChartTile">
       <h2>Steps, last 14 days</h2>
       <div id="stepsChart"></div>
     </section>
-    <section style="order:7" class="tile deep full" id="sleepChartTile">
+    <section style="order:9" class="tile deep full" id="sleepChartTile">
       <h2>Sleep, last 14 days</h2>
       <div id="sleepChart"></div>
     </section>
@@ -336,6 +356,37 @@
   </form>
 </dialog>
 
+<!-- Workout log: full screen, with the buttons you use most at the bottom -->
+<dialog id="gymSheet" aria-labelledby="gymTitle">
+  <div class="gymTop">
+    <button id="gymBack" aria-label="Close">‹</button>
+    <div><h2 id="gymTitle"></h2><small id="gymTime"></small></div>
+    <button id="gymFinish" class="primary">Finish</button>
+  </div>
+  <div id="gymBody">
+    <div id="gymLog">
+      <div id="gymDone" role="group" aria-label="Exercises in this workout"></div>
+      <div class="last"><h3><span id="lastHead"></span><button id="copyLast"></button></h3><p id="lastNone">This is your first time.</p><div id="lastSets"></div></div>
+      <h3 id="setsHead"></h3>
+      <ul id="gymSets"></ul>
+      <details id="gymMore"><summary>Change the date or delete this workout</summary>
+        <label>Date<input id="gymDate" type="date"></label><button id="gymDelete">Delete workout</button></details>
+    </div>
+    <div id="gymPick"><h3>Choose an exercise</h3><ul id="pickList"></ul></div>
+  </div>
+  <div id="gymPad">
+    <button id="gymSwap"><b id="gymName"></b><small>Change</small></button>
+    <div class="dial" id="kgBox"><button id="kgLess" aria-label="2.5 kilograms less">−</button><label><input id="setKg" type="number" min="0" step="any" inputmode="decimal" placeholder="0">kg</label><button id="kgMore" aria-label="2.5 kilograms more">+</button></div>
+    <div class="dial"><button id="repsLess" aria-label="One rep less">−</button><label><input id="setReps" type="number" min="0" step="1" inputmode="numeric" placeholder="0">reps</label><button id="repsMore" aria-label="One rep more">+</button></div>
+    <p id="gymProblem" class="problem" role="alert"></p>
+    <div class="row"><button id="setCancel">Cancel</button><button id="setLog" class="primary grow"></button></div>
+  </div>
+  <form id="pickForm">
+    <div id="pickNew"><label class="check-row"><input type="checkbox" id="pickBody">Bodyweight (reps only)</label><button class="primary" id="pickAdd"></button></div>
+    <div class="row"><button type="button" id="pickBack">Back</button><input id="pickName" aria-label="Search or add an exercise" placeholder="Search or add your own" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"></div>
+  </form>
+</dialog>
+
 <!-- Colour picker -->
 <dialog id="colourSheet" aria-labelledby="colourTitle">
   <h2 id="colourTitle">Background colour</h2>
@@ -369,6 +420,7 @@
 </dialog>
 
 <script src="sync.js"></script>
+<script src="workout.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -15,7 +15,9 @@ const writeKey = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const linked = () => !!readKey(LINK)?.uid;
 
 // ---- 1. The planner as records ----
-const LISTS = { todo: 'todos', event: 'events', goal: 'goals', habit: 'habits', book: 'books', quarter: 'quarterGoals' };
+const LISTS = { todo: 'todos', event: 'events', goal: 'goals', habit: 'habits', book: 'books', quarter: 'quarterGoals', exercise: 'exercises', workout: 'workouts' };
+const INSIDE = { quarter: 'log', workout: 'sets' };      // entries that hold a list of their own
+const KINDS = 2;                          // goes up when a new kind of entry is added, so each device looks again for any it skipped
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 const sameValue = (a, b) => canon(a ?? null) === canon(b ?? null);
 const isBlank = v => v === undefined || v === null || v === '';
@@ -34,8 +36,9 @@ function dayFields(v = {}) {
 }
 function itemFields(kind, x) {
   const f = {};
-  for (const [k, v] of Object.entries(x)) if (k !== 'id' && k !== 'log' && v !== undefined && v !== null) f[k] = v;
+  for (const [k, v] of Object.entries(x)) if (k !== 'id' && k !== INSIDE[kind] && v !== undefined && v !== null) f[k] = v;
   if (kind === 'quarter') for (const e of x.log) f['log.' + e.id] = { date: e.date, value: e.value, n: e.n || 0 };
+  if (kind === 'workout') for (const e of x.sets) f['sets.' + e.id] = { x: e.x, kg: e.kg ?? null, reps: e.reps, n: e.n || 0 };
   return f;
 }
 const monthFields = v => Object.fromEntries(Object.entries(v || {}).filter(([, x]) => !isBlank(x)));
@@ -83,16 +86,16 @@ function put(id, fields) {
   else if (LISTS[kind]) {
     const list = s[LISTS[kind]]; let x = list.find(y => y.id === k);
     if (!fields) { if (x) drop(list, x); return; }
-    const plain = {}, log = [];
-    for (const [f, v] of Object.entries(fields)) if (kind === 'quarter' && f.startsWith('log.')) log.push({ id: f.slice(4), ...v }); else plain[f] = v;
-    const whole = kind === 'quarter' ? goodGoal({ ...plain, log }) : typeof (kind === 'habit' ? plain.name : plain.text) === 'string' && (kind !== 'event' && kind !== 'book' || !!plain.date);
+    const plain = {}, log = [], inside = INSIDE[kind], start = inside + '.';
+    for (const [f, v] of Object.entries(fields)) if (inside && f.startsWith(start)) log.push({ id: f.slice(start.length), ...v }); else plain[f] = v;
+    const whole = kind === 'quarter' ? goodGoal({ ...plain, log }) : kind === 'workout' ? goodWorkout({ ...plain, sets: log }) : typeof (kind === 'habit' || kind === 'exercise' ? plain.name : plain.text) === 'string' && (kind !== 'event' && kind !== 'book' || !!plain.date);
     if (!whole) return;                 // part of an entry only: never show it half-finished
     if (!x) list.push(x = { id: k });
-    for (const f of Object.keys(x)) if (f !== 'id' && f !== 'log' && !(f in plain)) delete x[f];
+    for (const f of Object.keys(x)) if (f !== 'id' && f !== inside && !(f in plain)) delete x[f];
     Object.assign(x, plain);
-    if (kind === 'quarter') {
-      const old = new Map((x.log || []).map(e => [e.id, e]));
-      x.log = log.map(e => old.has(e.id) ? Object.assign(old.get(e.id), e) : e).sort((a, b) => (a.n || 0) - (b.n || 0) || (a.id < b.id ? -1 : 1));
+    if (inside) {
+      const old = new Map((x[inside] || []).map(e => [e.id, e]));
+      x[inside] = log.map(e => old.has(e.id) ? Object.assign(old.get(e.id), e) : e).sort((a, b) => (a.n || 0) - (b.n || 0) || (a.id < b.id ? -1 : 1));
     }
     list.sort((a, b) => (a.n || 0) - (b.n || 0) || (a.id < b.id ? -1 : 1));
   }
@@ -122,7 +125,7 @@ function hash(text) {
 const low = x => String(x ?? '').trim().toLowerCase();
 const KEYS = {
   todo: x => [low(x.text), x.date || '', x.time || ''], event: x => [low(x.text), x.date || '', x.time || ''], goal: x => [low(x.text)], habit: x => [low(x.name)],
-  book: x => [low(x.text), x.date], quarter: x => [x.q, low(x.name), x.type, x.mode, x.better]
+  book: x => [low(x.text), x.date], exercise: x => [low(x.name)], workout: x => [x.date, x.start], quarter: x => [x.q, low(x.name), x.type, x.mode, x.better]
 };
 const entryKey = (kind, x) => JSON.stringify([kind, ...KEYS[kind](x)]);
 let lastN = 0;
@@ -131,6 +134,7 @@ function nameNew(state) {
   for (const [kind, list] of Object.entries(LISTS)) for (const x of state[list]) {
     x.id ||= randomId(); x.n ??= nextN();
     if (kind === 'quarter') for (const e of x.log) { e.id ||= x.type === 'yesno' ? 'done' : randomId(); e.n ??= nextN(); }
+    if (kind === 'workout') for (const e of x.sets) { e.id ||= randomId(); e.n ??= nextN(); }
   }
 }
 // "known" holds entries that already have ids, from the cloud or from this planner. Matching ones share the id
@@ -221,11 +225,11 @@ const FIELD = { km: 'run', litres: 'water (litres)', in: 'money in', out: 'money
 function saveNotes(id, doc, notes) {
   if (!notes.length) return;
   const [kind, k] = splitId(id), v = doc.v, all = readKey(NOTES) || [];
-  const where = kind === 'day' ? toDate(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : kind === 'money' || kind === 'balance' ? toDate(k + '-01').toLocaleDateString('en-GB', { month: 'long' }) : kind === 'sheet' ? 'Google Sheet' : '“' + (v.text || v.name) + '”';
-  const say = x => x && typeof x === 'object' ? x.value ?? x.text : x;
+  const where = kind === 'day' ? toDate(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : kind === 'money' || kind === 'balance' ? toDate(k + '-01').toLocaleDateString('en-GB', { month: 'long' }) : kind === 'sheet' ? 'Google Sheet' : kind === 'workout' ? 'Workout on ' + toDate(v.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '“' + (v.text || v.name) + '”';
+  const say = x => x && typeof x === 'object' ? x.value ?? x.text ?? (x.kg ? x.kg + ' kg × ' : '') + x.reps : x;
   for (const n of notes) {
     const line = n.field === '_del' ? where + ': already deleted on another device, so it was left out.'
-      : where + ', ' + (n.field.startsWith('top.') ? 'top 3' : FIELD[n.field] || n.field) + ': kept ' + say(n.kept) + '. The other figure was ' + say(n.other) + '.';
+      : where + ', ' + (n.field.startsWith('top.') ? 'top 3' : n.field.startsWith('sets.') ? 'a set' : FIELD[n.field] || n.field) + ': kept ' + say(n.kept) + '. The other figure was ' + say(n.other) + '.';
     if (!all.includes(line)) all.push(line);
   }
   writeKey(NOTES, all.slice(-200));
@@ -368,7 +372,7 @@ async function firstSync() {
   // In this order, so closing the app half-way can't lose or double anything
   writeKey(OUTBOX, box);
   localStorage.setItem(KEY, JSON.stringify(s));
-  writeKey(LINK, { uid: user.uid, email: user.email, device, seq: 0, clock: Date.now(), cursor: Math.max(0, ...docs.map(d => d.at)) });
+  writeKey(LINK, { uid: user.uid, email: user.email, device, seq: 0, kinds: KINDS, clock: Date.now(), cursor: Math.max(0, ...docs.map(d => d.at)) });
   startStore();
   arrive(docs);
 }
@@ -380,15 +384,17 @@ function arrive(docs) {
   if (store(fresh) && lastText !== before) renderSoon();
 }
 // Waits for a drag or a tap to finish, so the page doesn't change under your finger
-let renderTimer;
+let renderTimer, touching = false;
 function renderSoon() {
   clearTimeout(renderTimer);
-  if (drag || document.querySelector('.press')) { renderTimer = setTimeout(renderSoon, 200); return; }
+  if (drag || touching) { renderTimer = setTimeout(renderSoon, 200); return; }
   render();
   if ($('progressSheet').open && goal) drawEntries();
 }
 function listen() {
-  const { F } = cloud, link = readKey(LINK), from = F.Timestamp.fromMillis(Math.max(0, (link.cursor || 0) - 12e4));
+  const { F } = cloud, link = readKey(LINK);
+  if (link.kinds !== KINDS) { link.kinds = KINDS; link.cursor = 0; writeKey(LINK, link); }     // an older version may have skipped workouts
+  const from = F.Timestamp.fromMillis(Math.max(0, (link.cursor || 0) - 12e4));
   stopListening = F.onSnapshot(F.query(records(), F.where('at', '>', from), F.orderBy('at')), snap => {
     const docs = snap.docChanges().filter(c => c.type !== 'removed').map(c => ({ id: c.doc.id, doc: clean(c.doc.data()), at: c.doc.data().at?.toMillis() || 0 }));
     arrive(docs);
@@ -553,6 +559,8 @@ function syncButtons() {
   $('syncBefore').onclick = () => saveFile(JSON.parse(localStorage.getItem(BEFORE)), 'planner-before-sync.json').catch(e => { if (e.name !== 'AbortError') toast('Couldn’t save the file.'); });
   addEventListener('online', () => { syncError = ''; cloud ? resume() : startSync(); });
   addEventListener('offline', drawSync);
+  addEventListener('pointerdown', () => touching = true, true);
+  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => setTimeout(() => touching = false, 50), true);
   addEventListener('storage', e => {          // the planner is open in another tab
     if (e.key === LINK && !e.oldValue) location.reload();
     else if (e.key === KEY && linked()) { if (store()) renderSoon(); }

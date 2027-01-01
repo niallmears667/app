@@ -1,11 +1,11 @@
-const VERSION = 'v1.80';   // sw.js has the same number: change both together
+const VERSION = 'v1.90';   // sw.js has the same number: change both together
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
 const $ = id => document.getElementById(id);
 const KEY = 'planner2027';
 // "goals", "books" and "balance" are no longer shown, but what you typed there is kept and backed up
-const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], quarterGoals: [], balance: {}, theme: { name: 'Green', tint: true } });
+const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], quarterGoals: [], exercises: [], workouts: [], balance: {}, theme: { name: 'Green', tint: true } });
 let s = blank();
 let ref = null, busy = false, dirty = false;
 
@@ -31,7 +31,7 @@ function addWater(n) { today().litres = Math.max(litres(today()) + n, 0); change
 const typed = x => x !== undefined && x !== null && x !== '';
 function dayView(k) {
   const v = s.days[k] || {}, g = v.g || {};
-  return { ...v, km: typed(v.km) ? v.km : g.km, steps: g.steps ?? v.steps, gym: !!v.gym || (!!g.gym && !v.noGym) };
+  return { ...v, km: typed(v.km) ? v.km : g.km, steps: g.steps ?? v.steps, gym: !!v.gym || ((!!g.gym || worked(k)) && !v.noGym) };      // a logged workout counts as a gym visit
 }
 
 // Events look like { text, date: '2027-01-05', time: '18:30' }. An empty time means all day.
@@ -324,7 +324,7 @@ let fitDay = null;                    // the day being edited on Fitness. null m
 const fitKey = () => fitDay || key(new Date());
 function totals(isIn) {
   const t = { km: 0, gym: 0 };
-  for (const k of Object.keys(s.days)) if (isIn(k)) { const v = dayView(k); t.km += +v.km || 0; if (v.gym) t.gym++; }
+  for (const k of new Set([...Object.keys(s.days), ...s.workouts.map(w => w.date)])) if (isIn(k)) { const v = dayView(k); t.km += +v.km || 0; if (v.gym) t.gym++; }
   return t;
 }
 function setFitDay(k) {
@@ -349,7 +349,7 @@ function drawFitness() {
   $('gym').setAttribute('aria-pressed', !!v.gym);
   const raw = s.days[k] || {};
   $('kmNote').textContent = !raw.g?.km ? '' : !typed(raw.km) ? 'From Garmin' : +raw.km === raw.g.km ? '' : 'Garmin says ' + raw.g.km + ' km. Clear the box to use it.';
-  $('gymNote').textContent = v.gym ? (raw.gym ? 'Done' : 'From Garmin') : isToday ? 'Tap when done' : 'Tap if you went';
+  $('gymNote').textContent = v.gym ? (raw.gym ? 'Done' : raw.g?.gym ? 'From Garmin' : 'From your workout log') : isToday ? 'Tap when done' : 'Tap if you went';
   if (document.activeElement !== $('km')) $('km').value = v.km ?? '';
   $('fitDate').max = nowKey;
   if (document.activeElement !== $('fitDate')) $('fitDate').value = k;
@@ -1087,7 +1087,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1212,7 +1212,7 @@ const fitEntry = () => s.days[fitKey()] ||= {};
 $('gym').onclick = () => {
   const v = fitEntry(), on = dayView(fitKey()).gym;
   v.gym = !on;
-  if (on && v.g?.gym) v.noGym = true; else delete v.noGym;      // remember if you've overruled Garmin
+  if (on && (v.g?.gym || worked(fitKey()))) v.noGym = true; else delete v.noGym;      // remember if you've overruled Garmin or a workout
   change();
 };
 $('km').onchange = e => { fitEntry().km = e.target.value; change(); };
@@ -1327,10 +1327,13 @@ function readBackup(text) {
     && [...d.todos, ...d.goals, ...d.events].every(x => typeof x.text === 'string' && day(x.date) && time(x.time))
     && (d.books === undefined || (Array.isArray(d.books) && d.books.every(b => obj(b) && typeof b.text === 'string' && b.date && day(b.date))))
     && (d.quarterGoals === undefined || (Array.isArray(d.quarterGoals) && d.quarterGoals.every(g => obj(g) && goodGoal(g))))
+    && (d.exercises === undefined || (Array.isArray(d.exercises) && d.exercises.every(x => obj(x) && typeof x.name === 'string' && /^[\w-]{1,80}$/.test(x.id))))
+    && (d.workouts === undefined || (Array.isArray(d.workouts) && d.workouts.every(w => obj(w) && goodWorkout(w))))
     && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
   if (!good) throw new Error('Not a planner backup');
   const safeId = x => { if (x.id !== undefined && !/^[\w-]{1,80}$/.test(x.id)) delete x.id; if (x.n !== undefined && !Number.isFinite(x.n)) delete x.n; };
   for (const l of [d.todos, d.goals, d.events, d.books || [], d.quarterGoals || []]) for (const x of l) { safeId(x); for (const e of x.log || []) safeId(e); }
+  for (const w of d.workouts || []) for (const x of [w, ...w.sets]) { safeId(x); x.id ||= randomId(); }
   if (d.sheet && !(typeof d.sheet.client === 'string' && typeof d.sheet.id === 'string')) delete d.sheet;
   return { ...blank(), ...d, theme: { ...blank().theme, ...(obj(d.theme) ? d.theme : {}) } };
 }
@@ -1340,7 +1343,7 @@ $('restoreFile').onchange = async e => {
   let data;
   try { data = readBackup(await file.text()); } catch (err) { toast('That isn’t a planner backup. Nothing was changed.'); }
   e.target.value = '';
-  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ' and ' + plural(data.quarterGoals.length, 'quarterly goal') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
+  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ', ' + plural(data.quarterGoals.length, 'quarterly goal') + ' and ' + plural(data.workouts.length, 'workout') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
   const before = s;
   const use = d => { if (linked()) nameOld(d, knownHere()); s = d; applyTheme(); change(); };
   use(data);
@@ -1436,6 +1439,7 @@ $('calAll').onclick = e => {
 
 let toastTimer;
 function toast(text, undo) {
+  ($('gymSheet').open ? $('gymSheet') : document.body).append($('toast'));      // a full-screen pop-up would cover it
   $('toastText').textContent = text;
   $('undo').hidden = !undo;
   $('undo').onclick = () => { $('toast').hidden = true; undo(); };
@@ -1463,7 +1467,7 @@ function toast(text, undo) {
   }
   if (!ref) startStore();
   $('status').textContent = note;
-  syncButtons();
+  syncButtons(); workoutButtons();
   document.body.classList.remove('wait');
   applyTheme();
   $('version').textContent = 'Planner ' + VERSION;
