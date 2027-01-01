@@ -2,8 +2,9 @@
 // Online, it fetches the newest files and keeps a copy. Offline (or on a very slow
 // connection), it uses the copy. It only stores the app's files, never your entries.
 // The number must match VERSION in app.js. A new number makes phones fetch a full new copy.
-const CACHE = 'planner-v1.51';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
+const CACHE = 'planner-v1.80';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'manifest.webmanifest',
+  'firebase/firebase-app.js', 'firebase/firebase-auth.js', 'firebase/firebase-firestore.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

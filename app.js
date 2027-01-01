@@ -1,4 +1,4 @@
-const VERSION = 'v1.51';   // sw.js has the same number: change both together
+const VERSION = 'v1.80';   // sw.js has the same number: change both together
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -56,10 +56,10 @@ function streak(isDone) {
 }
 
 async function save() {
-  let stored = true;
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { stored = false; }
+  const stored = store();              // in sync.js: saves here, and queues the change for your other devices
   if (!ref) {
-    $('status').textContent = stored ? 'Saved on this device only' : 'Couldn’t save on this device';
+    $('status').textContent = !stored ? 'Couldn’t save on this device' : syncLine() || 'Saved on this device only';
+    sendSoon();
     return;
   }
   // Only used when the planner is opened inside Claude, as before
@@ -103,7 +103,7 @@ function todoRow(t, canDelete) {
     text.append(el('span', 'late', 'Due ' + toDate(t.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })));
   if (t.time) text.prepend(el('span', 'at', t.time + ' '));
   li.append(checkBtn(t), text);
-  if (canDelete) li.append(btn('del', '×', 'Delete: ' + t.text, () => { s.todos.splice(s.todos.indexOf(t), 1); change(); }));
+  if (canDelete) li.append(btn('del', '×', 'Delete: ' + t.text, () => { drop(s.todos, t); change(); }));
   return li;
 }
 const dayItems = k => itemsOn(k).map(x => isTodo(x) ? todoRow(x, false) : eventRow(x));
@@ -154,7 +154,7 @@ function drawTop() {
   $('topCount').textContent = set.length ? set.filter(t => t.done).length + ' of ' + set.length : '';
 }
 
-function addHabit(name) { s.habits.push({ id: Date.now().toString(36) + s.habits.length, name }); change(); }
+function addHabit(name) { s.habits.push({ id: linked() ? randomId() : Date.now().toString(36) + s.habits.length, name }); change(); }
 
 function drawHabits() {
   const now = new Date(), box = $('habits'), done = (s.days[key(now)] || {}).habits || {};
@@ -168,7 +168,7 @@ function drawHabits() {
   for (const h of s.habits) {
     const row = el('div', 'habit'), name = el('div', 'name'), dots = el('div', 'dots');
     name.append(el('span', '', h.name), btn('del', '×', 'Delete habit: ' + h.name, () => {
-      if (confirm('Delete "' + h.name + '" and its streak?')) { s.habits.splice(s.habits.indexOf(h), 1); change(); }
+      if (confirm('Delete "' + h.name + '" and its streak?')) { drop(s.habits, h); change(); }
     }));
     for (let i = -6; i <= 0; i++) {                    // the last 7 days, today on the right
       const d = addDays(now, i), k = key(d), on = !!s.days[k]?.habits?.[h.id];
@@ -592,7 +592,7 @@ $('modeBox').onchange = $('betterBox').onchange = goalHint;
 $('goalCancel').onclick = () => $('goalSheet').close();
 $('goalDelete').onclick = () => {
   if (!confirm('Delete "' + goal.name + '" and its progress?')) return;
-  s.quarterGoals.splice(s.quarterGoals.indexOf(goal), 1);
+  drop(s.quarterGoals, goal);
   $('goalSheet').close();
   change();
 };
@@ -605,7 +605,7 @@ $('goalForm').onsubmit = e => {
   $('goalProblem').textContent = problem;
   if (problem) return;
   const all = $('goalQuarter').value === 'all', fields = { name, type, target, mode: goalField('mode').value, better };
-  if (goal) Object.assign(goal, fields, all ? {} : { q: +$('goalQuarter').value });
+  if (goal) { Object.assign(goal, fields, all ? {} : { q: +$('goalQuarter').value }); keep(s.quarterGoals, goal); }
   const missing = [1, 2, 3, 4].filter(q => !s.quarterGoals.some(g => g.q === q && goalKey(g) === goalKey(fields)));
   if (all && !goal && !missing.length) { $('goalProblem').textContent = 'Every quarter already has this goal.'; return; }
   for (const q of all ? missing : goal ? [] : [+$('goalQuarter').value]) s.quarterGoals.push({ q, ...fields, log: [] });
@@ -637,7 +637,7 @@ function drawEntries() {
     const day = toDate(x.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), li = el('li');
     li.append(el('span', 'text', TYPES[goal.type].show(x.value)), el('small', '', day), btn('del', '×', 'Delete entry: ' + TYPES[goal.type].show(x.value) + ', ' + day, () => {
       if (!confirm('Delete this entry?')) return;
-      goal.log.splice(goal.log.indexOf(x), 1);
+      drop(goal.log, x);
       drawEntries(); change();
     }));
     return li;
@@ -651,7 +651,7 @@ $('progressForm').onsubmit = e => {
   const problem = value === null ? 'Enter an amount.' : !date ? 'Choose a date.' : date > key(new Date()) ? 'That date hasn’t happened yet.' : '';
   $('progressProblem').textContent = problem;
   if (problem) return;
-  goal.log.push({ date, value });
+  goal.log.push({ date, value }); keep(s.quarterGoals, goal);
   $('progressSheet').close();
   change();
 };
@@ -773,6 +773,7 @@ const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 function backFromGoogle() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (!p.has('access_token') && !p.has('error')) return false;
+  if (backForSync(p)) return false;      // that was for syncing, not for the sheet
   history.replaceState(null, '', '#money');
   let expected = null;
   try { expected = localStorage.getItem('planner-signin'); localStorage.removeItem('planner-signin'); } catch (e) {}
@@ -840,6 +841,216 @@ function drawGarmin() {
 // Updates by itself when you open the app, at most every 30 minutes
 function autoGarmin() { const r = relay(); if (r?.at && navigator.onLine && Date.now() - r.at > 18e5) syncGarmin(); }
 
+// ---- Weather, from Open-Meteo ----
+// Met Office figures come first. ECMWF is only used where the Met Office model has a gap
+const WEATHER = 'planner2027-weather';   // your town and its last forecast: this device only, never in backups
+const MODELS = ['ukmo_seamless', 'ecmwf_ifs025'];
+const SKY = {
+  sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',
+  moon: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z',
+  sunCloud: 'M8 3.5v1.3M3.3 8.2h1.3M4.7 4.9l.9.9M11.3 4.9l-.9.9M5.9 10.3A2.9 2.9 0 1 1 10.8 7.8M9 19.5h8.5a3.1 3.1 0 0 0 .4-6.2A4.8 4.8 0 0 0 9 12.5a3.5 3.5 0 0 0 0 7z',
+  moonCloud: 'M11.5 8.3A4.5 4.5 0 0 1 7.5 3a4.5 4.5 0 0 0-2.2 7.8M9 19.5h8.5a3.1 3.1 0 0 0 .4-6.2A4.8 4.8 0 0 0 9 12.5a3.5 3.5 0 0 0 0 7z',
+  cloud: 'M7 17.5h10a3.6 3.6 0 0 0 .5-7.2A5.5 5.5 0 0 0 7 9.6a4 4 0 0 0 0 7.9z'
+};
+const HIGH = 'M7 14h10a3.6 3.6 0 0 0 .5-7.2A5.5 5.5 0 0 0 7 6.1a4 4 0 0 0 0 7.9z';     // a cloud with room underneath
+SKY.fog = HIGH + 'M5 17.5h13M8 20.5h9';
+SKY.drizzle = HIGH + 'M9 17v1.5M15 17v1.5M12 19.5V21';
+SKY.rain = HIGH + 'M8.5 17l-1.2 3.5M12.8 17l-1.2 3.5M17 17l-1.2 3.5';
+SKY.snow = HIGH + 'M8 17.5h.01M12 20.5h.01M16 17.5h.01M8.5 21h.01M15.5 21h.01';
+SKY.storm = HIGH + 'M12.5 12.5l-2.5 4h3.5l-2 4.5';
+// The weather codes listed in Open-Meteo's documentation
+const CODES = { 0: ['Clear', 'sun'], 1: ['Mostly clear', 'sun'], 2: ['Partly cloudy', 'sunCloud'], 3: ['Cloudy', 'cloud'], 45: ['Fog', 'fog'], 48: ['Freezing fog', 'fog'],
+  51: ['Light drizzle', 'drizzle'], 53: ['Drizzle', 'drizzle'], 55: ['Heavy drizzle', 'drizzle'], 56: ['Freezing drizzle', 'drizzle'], 57: ['Freezing drizzle', 'drizzle'],
+  61: ['Light rain', 'rain'], 63: ['Rain', 'rain'], 65: ['Heavy rain', 'rain'], 66: ['Freezing rain', 'rain'], 67: ['Freezing rain', 'rain'],
+  71: ['Light snow', 'snow'], 73: ['Snow', 'snow'], 75: ['Heavy snow', 'snow'], 77: ['Snow grains', 'snow'], 80: ['Light showers', 'rain'], 81: ['Showers', 'rain'], 82: ['Heavy showers', 'rain'],
+  85: ['Snow showers', 'snow'], 86: ['Heavy snow showers', 'snow'], 95: ['Thunderstorm', 'storm'], 96: ['Thunder and hail', 'storm'], 99: ['Thunder and hail', 'storm'] };
+function skyIcon(code, day = true) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  let [words, name] = CODES[code] || ['Unknown', 'cloud'];
+  if (!day) name = { sun: 'moon', sunCloud: 'moonCloud' }[name] || name;
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'sky'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', words);
+  path.setAttribute('d', SKY[name]);
+  svg.append(path);
+  return svg;
+}
+let loadingWeather = false, weatherError = '';
+function weather() { try { return JSON.parse(localStorage.getItem(WEATHER)); } catch (e) { return null; } }
+function storeWeather(w) { try { localStorage.setItem(WEATHER, JSON.stringify(w)); return true; } catch (e) { return false; } }
+
+async function askService(url, who = 'Open-Meteo') {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    let res, body;
+    try { res = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: stop.signal }); body = await res.json(); }
+    catch (e) { throw new Error(!navigator.onLine ? 'You’re offline.' : stop.signal.aborted ? who + ' took too long to answer.' : res ? who + ' sent an answer the planner couldn’t read.' : 'Couldn’t reach ' + who + '.'); }
+    if (res.status === 429) throw new Error(who + ' is busy, or its free limit is used up.');
+    if (!res.ok || body.error) throw new Error(who + ' returned an error (' + res.status + ').');
+    return body;
+  } finally { clearTimeout(timer); }
+}
+// Turns the answer into simple rows. "fill" marks a row where ECMWF had to fill a gap
+function readForecast(d) {
+  const rows = (block, fields) => block.time.map((time, i) => {
+    const row = { time };
+    for (const [name, field] of Object.entries(fields)) {
+      const [met, other] = MODELS.map(m => block[field + '_' + m]?.[i] ?? null);
+      row[name] = met ?? other;
+      if (met === null && other !== null) row.fill = true;
+    }
+    return row;
+  });
+  const hours = rows(d.hourly, { temp: 'temperature_2m', rain: 'precipitation_probability', code: 'weather_code', wind: 'wind_speed_10m', gust: 'wind_gusts_10m', from: 'wind_direction_10m', day: 'is_day' });
+  const days = rows(d.daily, { code: 'weather_code', max: 'temperature_2m_max', min: 'temperature_2m_min', rain: 'precipitation_probability_max', wind: 'wind_speed_10m_max', gust: 'wind_gusts_10m_max', from: 'wind_direction_10m_dominant' });
+  const c = d.current, now = { time: c.time, temp: c.temperature_2m, feels: c.apparent_temperature, code: c.weather_code, wind: c.wind_speed_10m, gust: c.wind_gusts_10m, from: c.wind_direction_10m, day: c.is_day };
+  if (!Number.isFinite(now.temp) || hours.length < 24 || days.length < 7 || !hours.some(h => h.temp !== null)) throw new Error('incomplete');
+  // Open-Meteo gives rain for the hour before each time. Move it, so 10:00 means 10:00 to 11:00
+  return { offset: d.utc_offset_seconds, now, days, hours: hours.slice(0, -1).map((h, i) => ({ ...h, rain: hours[i + 1].rain, code: hours[i + 1].code })) };
+}
+async function loadWeather() {
+  const w = weather();
+  if (!w?.place || loadingWeather) return;
+  loadingWeather = true; weatherError = ''; drawWeather();
+  const same = () => { const p = weather()?.place; return p && p.lat === w.place.lat && p.lon === w.place.lon; };     // you may pick another town meanwhile
+  try {
+    const now = 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day';
+    const d = await askService('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+      latitude: w.place.lat, longitude: w.place.lon, timezone: 'auto', wind_speed_unit: 'mph', forecast_days: 7, forecast_hours: 49, models: MODELS.join(), current: now,
+      hourly: 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant' }));
+    let data;
+    try { data = readForecast(d); } catch (e) { throw new Error('Open-Meteo’s forecast was incomplete.'); }
+    if (same()) storeWeather({ place: w.place, at: Date.now(), data });
+  } catch (e) { if (same()) weatherError = e.message; }
+  weatherTried = Date.now();
+  loadingWeather = false; drawWeather();
+  if (!same()) loadWeather();
+}
+let weatherTried = 0;
+// Updates by itself when the app is open, at most every 30 minutes
+function autoWeather() {
+  const w = weather();
+  if (w?.place && Date.now() - Math.max(w.at || 0, weatherTried) > 18e5) loadWeather(); else drawWeather();
+}
+setInterval(() => { if (!document.hidden) autoWeather(); }, 3e5);
+addEventListener('online', () => { weatherTried = 0; autoWeather(); });
+
+const whole = (n, unit = '') => n === null || n === undefined ? '–' : Math.round(n) + unit;
+const compass = deg => deg === null || deg === undefined ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
+function drawWeather() {
+  const w = weather(), place = w?.place, data = w?.data;
+  $('weatherTown').textContent = place ? place.name : 'Choose town';
+  $('weatherTown').setAttribute('aria-label', place ? 'Change town from ' + place.name : 'Choose your town');
+  // The time in your town, so hours that have passed drop off an older forecast
+  const there = data && new Date(Date.now() + data.offset * 1000).toISOString();
+  const hours = data ? data.hours.filter(h => h.time.slice(0, 13) >= there.slice(0, 13)).slice(0, 24) : [], days = data ? data.days.filter(d => d.time >= there.slice(0, 10)) : [];
+  const usable = hours.length > 0;
+  $('weatherNone').hidden = !!place;
+  $('weatherProblem').textContent = !place || loadingWeather && !weatherError ? '' : weatherError ? 'The weather couldn’t load. ' + weatherError + (usable ? ' Showing the last forecast.' : ' Tap Update to try again.')
+    : data && !usable ? 'The saved forecast is too old to show. Tap Update.' : '';
+  $('weatherBody').hidden = !usable;
+  $('weatherGo').hidden = !place;
+  $('weatherGo').disabled = loadingWeather;
+  $('weatherAt').textContent = !place ? '' : loadingWeather ? 'Updating…' : w.at ? 'Last updated ' + new Date(w.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.' : 'Not updated yet.';
+  const filled = [...(hours.some(h => h.fill) ? ['some hours'] : []), ...days.filter(d => d.fill).map(d => toDate(d.time).toLocaleDateString('en-GB', { weekday: 'long' }))];
+  $('weatherFill').textContent = usable && filled.length ? 'ECMWF’s forecast fills gaps in the Met Office one for ' + filled.join(', ') + '.' : '';
+  if (!usable) return;
+
+  // An older forecast uses its figures for this hour, not the conditions from back then
+  const fresh = Date.now() - w.at < 36e5, h = hours[0], now = fresh ? data.now : h;
+  const big = el('div', 'big', whole(now.temp, '°')), words = el('div', 'words', (CODES[now.code] || ['Unknown'])[0]);
+  words.append(el('small', '', fresh ? 'Feels like ' + whole(now.feels, '°') : 'Forecast for ' + h.time.slice(11)));
+  const fact = (name, value, more) => { const f = el('div', 'fact'); f.append(el('small', '', name), el('b', '', value), el('small', '', more)); return f; };
+  $('weatherNow').replaceChildren(skyIcon(now.code, now.day !== 0), big, words,
+    fact('Rain chance', whole(h.rain, '%'), 'this hour'), fact('Wind', whole(now.wind) + ' mph ' + compass(now.from), 'gusts ' + whole(now.gust) + ' mph'));
+  $('weatherHours').replaceChildren(...hours.map((x, i) => {
+    const li = el('li');
+    li.append(el('small', '', i ? x.time.slice(11) : 'Now'), skyIcon(x.code, x.day !== 0), el('b', '', whole(x.temp, '°')), el('span', 'rain', whole(x.rain, '%')), el('small', '', whole(x.wind) + ' ' + compass(x.from)));
+    return li;
+  }));
+  $('weatherDays').replaceChildren(...days.map(x => {
+    const li = el('li'), temp = el('span', 'temp'), name = x.time === there.slice(0, 10) ? 'Today' : toDate(x.time).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
+    temp.append(el('b', '', whole(x.max, '°')), el('small', '', ' ' + whole(x.min, '°')));
+    li.append(el('span', 'day', name), skyIcon(x.code), temp, el('span', 'rain', whole(x.rain, '%')), el('small', 'wind', whole(x.wind) + ' mph ' + compass(x.from)));
+    return li;
+  }));
+}
+
+// Choosing a town
+let townSearch = 0;
+function openTown() {
+  $('townName').value = ''; $('townProblem').textContent = ''; $('towns').replaceChildren();
+  $('townSheet').showModal();
+}
+$('weatherTown').onclick = $('weatherPick').onclick = openTown;
+$('weatherGo').onclick = loadWeather;
+$('townCancel').onclick = () => $('townSheet').close();
+$('townForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('townName').value.trim(), mine = ++townSearch, say = text => { if (mine === townSearch) $('townProblem').textContent = text; };
+  $('towns').replaceChildren();
+  if (name.length < 2) return say('Type at least 2 letters.');
+  say('Searching…');
+  let list;
+  const find = more => askService('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name, count: 10, language: 'en', format: 'json', ...more }));
+  try { list = (await Promise.all([find({ countryCode: 'GB' }), find()])).flatMap(r => r.results || []); }      // UK places first
+  catch (err) { return say('The search didn’t work. ' + err.message); }
+  if (mine !== townSearch) return;
+  list = list.filter((t, i) => t.name && Number.isFinite(t.latitude) && Number.isFinite(t.longitude) && list.findIndex(x => x.id === t.id) === i);
+  say(list.length ? '' : 'No town found called “' + name + '”. Check the spelling, or try the nearest bigger town.');
+  $('towns').replaceChildren(...list.map(t => {
+    const li = el('li'), b = btn('item', t.name, '', () => {
+      // Two decimal places is about 1 km: plenty for weather, and doesn't pinpoint you
+      storeWeather({ place: { name: t.name, lat: +t.latitude.toFixed(2), lon: +t.longitude.toFixed(2) } });
+      weatherError = ''; townSearch++;
+      $('townSheet').close();
+      if (!weather()) weatherError = 'This device couldn’t save your town.';
+      loadingWeather ? drawWeather() : loadWeather();
+    });
+    b.append(el('small', '', [...new Set([t.admin2, t.admin1, t.country])].filter(x => x && x !== t.name).join(', ')));
+    li.append(b);
+    return li;
+  }));
+};
+
+// ---- Joke of the day, from JokeAPI ----
+// One joke is fetched each day and kept on this device. "safe-mode" is JokeAPI's own filter for family-friendly jokes
+const JOKE = 'planner2027-joke';
+let jokeBusy = false, jokeTried = 0, jokeError = '';
+function joke() { try { return JSON.parse(localStorage.getItem(JOKE)); } catch (e) { return null; } }
+async function loadJoke() {
+  if (jokeBusy) return;
+  jokeBusy = true; jokeError = ''; drawJoke();
+  const day = key(new Date()), seen = joke()?.seen || [];
+  try {
+    const d = await askService('https://v2.jokeapi.dev/joke/Pun,Misc?safe-mode&lang=en&amount=10', 'JokeAPI');
+    const good = (d.jokes || []).filter(j => j.safe === true && (j.type === 'single' ? j.joke : j.setup && j.delivery));
+    const j = good.find(j => !seen.includes(j.id)) || good[0];           // one you haven't had lately, if possible
+    if (!j) throw new Error('JokeAPI didn’t send a joke.');
+    const saved = { day, lines: j.type === 'single' ? [j.joke] : [j.setup, j.delivery], seen: [j.id, ...seen].slice(0, 60) };
+    localStorage.setItem(JOKE, JSON.stringify(saved));
+  } catch (e) { jokeError = e.name === 'QuotaExceededError' ? 'This device couldn’t save it.' : e.message; }
+  jokeTried = Date.now(); jokeBusy = false; drawJoke();
+}
+function drawJoke() {
+  const j = joke(), now = new Date(), ready = j?.day === key(now);
+  $('dayName').textContent = now.toLocaleDateString('en-GB', { weekday: 'long' });
+  $('dayDate').textContent = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  $('jokeText').replaceChildren(...(ready ? j.lines.map(line => el('p', '', line)) : []));
+  $('jokeProblem').textContent = ready ? '' : jokeBusy ? 'Finding today’s joke…' : jokeError ? 'Today’s joke couldn’t load. ' + jokeError : '';
+  $('jokeAgain').hidden = ready || jokeBusy || !jokeError;
+}
+// Fetches once a day. If that fails, it tries again every 5 minutes while the planner is open
+function autoJoke() { if (joke()?.day !== key(new Date()) && Date.now() - jokeTried > 29e4) loadJoke(); else drawJoke(); }
+$('jokeAgain').onclick = loadJoke;
+// Left open overnight, the planner moves on to the new day by itself
+let drawnDay = key(new Date());
+setInterval(() => {
+  if (document.hidden) return;
+  if (drawnDay !== key(new Date()) && !drag) render();
+  autoJoke();
+}, 6e4);
+addEventListener('online', () => { jokeTried = 0; autoJoke(); });
+
 // ---- Colours ----
 const THEMES = { Green: [150, 1], Teal: [180, 1], Blue: [212, 1], Purple: [268, .9], Pink: [328, .85], Red: [2, .8], Amber: [32, .85], Grey: [150, .08] };
 function applyTheme() {
@@ -859,6 +1070,7 @@ for (const [name, [h, sat]] of Object.entries(THEMES)) {
 }
 
 function render() {
+  drawnDay = key(new Date());
   const now = new Date(), t = dayView(key(now)), m = s.money[month()] || {}, water = litres(t);
 
   // Today
@@ -875,7 +1087,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -884,13 +1096,16 @@ function render() {
   const toGo = Math.round((Date.UTC(2027, 0, 1) - utc(now)) / dayMs);
   const left = Math.round((Date.UTC(2027, 11, 31) - utc(now)) / dayMs);
   const heads = {
-    today: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', plural(eventsOn(key(now)).length, 'event') + ', ' + plural(todaysTodos().filter(t => !t.done).length, 'to-do') + ' left today.'],
+    today: [hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.', ''],
     week: [short(w[0]) + ' to ' + short(w[6]) + '.', plural(w.reduce((n, d) => n + eventsOn(key(d)).length, 0), 'event') + ', ' + plural(w.reduce((n, d) => n + todosOn(key(d)).length, 0), 'to-do') + '.'],
     fitness: [plural(gym, 'gym session') + '.', km.toFixed(1) + ' km run this week.'],
     money: [now.toLocaleDateString('en-GB', { month: 'long' }) + '.', sheetHeadline()],
     2027: [toGo > 0 ? plural(toGo, 'day') + ' until 2027.' : left >= 0 ? plural(left, 'day') + ' left in 2027.' : '2027 is complete.',
       goalHeadline()]
   };
+  $('todayCount').textContent = plural(eventsOn(key(now)).length, 'event') + ', ' + plural(todaysTodos().filter(t => !t.done).length, 'to-do') + ' left today.';
+  drawJoke();
+  $('date').hidden = tab === 'today';      // Today shows the date in its own tile
   $('date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   [$('head1').textContent, $('head2').textContent] = heads[tab];
 }
@@ -1058,7 +1273,7 @@ for (const d of document.querySelectorAll('dialog')) d.onclick = e => {   // tap
 };
 $('itemDelete').onclick = () => {
   const items = isTodo(editing) ? s.todos : s.events;
-  items.splice(items.indexOf(editing), 1);
+  drop(items, editing);
   $('sheet').close();
   change();
 };
@@ -1072,8 +1287,8 @@ $('itemForm').onsubmit = e => {
   item.mins = +$('itemMins').value;
   item.date = $('itemDate').value || (item.time ? key(new Date()) : '');   // a time with no date means today
   const list = event ? s.events : s.todos, other = event ? s.todos : s.events;
-  if (other.includes(item)) other.splice(other.indexOf(item), 1);          // switched between event and to-do
-  if (!list.includes(item)) list.push(item);
+  drop(other, item);          // switched between event and to-do
+  keep(list, item);
   if (event) delete item.done;
   $('sheet').close();
   change();
@@ -1082,21 +1297,20 @@ $('itemForm').onsubmit = e => {
 // ---- Backup: a private file only you hold ----
 function drawBackup() {
   $('backupNote').textContent = (s.lastBackup ? 'Last saved ' + toDate(s.lastBackup).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) + '.' : 'No backup yet.')
-    + ' Your entries live only on this device, so save a copy now and then.';
+    + (linked() ? ' Syncing isn’t a backup: a deletion reaches every device. Save a copy now and then.' : ' Your entries live only on this device, so save a copy now and then.');
+}
+async function saveFile(data, name) {
+  const file = new File([JSON.stringify({ planner: 1, saved: key(new Date()), data })], name, { type: 'application/json' });
+  // The installed iPhone app can't download files, so it opens the share menu ("Save to Files")
+  if (navigator.standalone && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] });
+  const a = el('a'), url = URL.createObjectURL(file);
+  a.href = url; a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 $('backup').onclick = async () => {
-  const day = key(new Date()), name = 'planner-backup-' + day + '.json';
-  const file = new File([JSON.stringify({ planner: 1, saved: day, data: { ...s, lastBackup: day } })], name, { type: 'application/json' });
-  try {
-    // The installed iPhone app can't download files, so it opens the share menu ("Save to Files")
-    if (navigator.standalone && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-    else {
-      const a = el('a'), url = URL.createObjectURL(file);
-      a.href = url; a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    }
-  } catch (e) {
+  const day = key(new Date());
+  try { await saveFile({ ...s, lastBackup: day }, 'planner-backup-' + day + '.json'); } catch (e) {
     if (e.name !== 'AbortError') toast('Couldn’t save the backup.');   // AbortError: you closed the share menu
     return;
   }
@@ -1115,6 +1329,8 @@ function readBackup(text) {
     && (d.quarterGoals === undefined || (Array.isArray(d.quarterGoals) && d.quarterGoals.every(g => obj(g) && goodGoal(g))))
     && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
   if (!good) throw new Error('Not a planner backup');
+  const safeId = x => { if (x.id !== undefined && !/^[\w-]{1,80}$/.test(x.id)) delete x.id; if (x.n !== undefined && !Number.isFinite(x.n)) delete x.n; };
+  for (const l of [d.todos, d.goals, d.events, d.books || [], d.quarterGoals || []]) for (const x of l) { safeId(x); for (const e of x.log || []) safeId(e); }
   if (d.sheet && !(typeof d.sheet.client === 'string' && typeof d.sheet.id === 'string')) delete d.sheet;
   return { ...blank(), ...d, theme: { ...blank().theme, ...(obj(d.theme) ? d.theme : {}) } };
 }
@@ -1124,9 +1340,9 @@ $('restoreFile').onchange = async e => {
   let data;
   try { data = readBackup(await file.text()); } catch (err) { toast('That isn’t a planner backup. Nothing was changed.'); }
   e.target.value = '';
-  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ' and ' + plural(data.quarterGoals.length, 'quarterly goal') + '.')) return;
+  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ' and ' + plural(data.quarterGoals.length, 'quarterly goal') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
   const before = s;
-  const use = d => { s = d; applyTheme(); change(); };
+  const use = d => { if (linked()) nameOld(d, knownHere()); s = d; applyTheme(); change(); };
   use(data);
   toast('Backup restored', () => use(before));
 };
@@ -1245,16 +1461,19 @@ function toast(text, undo) {
     if (local) s = { ...s, ...local };
     note = 'Couldn’t load synced data. Changes stay on this device.';
   }
+  if (!ref) startStore();
   $('status').textContent = note;
+  syncButtons();
   document.body.classList.remove('wait');
   applyTheme();
   $('version').textContent = 'Planner ' + VERSION;
   showTab(tab);
   if (signedIn && hasPass()) readSheet();
-  autoGarmin();
+  autoGarmin(); autoWeather(); autoJoke();
+  if (!ref) startSync(); else $('syncTile').hidden = true;
 })();
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !document.body.classList.contains('wait')) { render(); autoGarmin(); }
+  if (!document.hidden && !document.body.classList.contains('wait')) { render(); autoGarmin(); autoWeather(); autoJoke(); if (cloud) send(); }
 });
 
 // ---------- 8. WORK OFFLINE ----------

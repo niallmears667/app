@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04140d">
-<!-- Only this app's own code may run, and it may only talk to Google Sheets and your Garmin relay -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev; base-uri 'none'; form-action 'self'">
+<!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -30,24 +30,64 @@
 
   <!-- TODAY -->
   <div class="view" id="view-today">
-    <section class="tile deep full">
+    <section class="tile deep full" id="dayBox">
+      <div><div id="dayName"></div><p id="dayDate"></p></div>
+      <div id="joke">
+        <h2>Joke of the day</h2>
+        <div id="jokeText"></div>
+        <p id="jokeProblem" role="status"></p>
+        <div><button id="jokeAgain" class="add">Try again</button></div>
+        <p class="from">From <a href="https://jokeapi.dev/" target="_blank" rel="noopener">JokeAPI</a></p>
+      </div>
+    </section>
+    <div class="side">
+    <section style="order:1" class="tile deep full">
       <h2>Today <button class="add" data-add="today">+ Event</button></h2>
+      <p id="todayCount"></p>
       <ul id="agenda"></ul>
       <h3>To-dos <span id="todosCount"></span></h3>
       <ul id="todos"></ul>
       <form data-l="todos"><input placeholder="Add a to-do for today" aria-label="New to-do" enterkeyhint="done"><button class="primary">Add</button></form>
     </section>
-    <section class="tile full">
+    <section style="order:3" class="tile full">
       <h2>Next 7 days <button class="add" data-add="tomorrow">+ Add</button></h2>
       <div id="upcoming"></div>
     </section>
-    <section class="tile deep full" id="stepsTile">
+    <section style="order:6" class="tile lit full">
+      <h2>Top 3 today <span id="topCount"></span></h2>
+      <ol id="top"></ol>
+    </section>
+    <section style="order:7" class="tile deep full">
+      <h2>Habits <span id="habitsCount"></span></h2>
+      <div id="habits"></div>
+      <form id="habitForm"><input placeholder="Add a habit" aria-label="New habit" enterkeyhint="done"><button class="primary">Add</button></form>
+    </section>
+    <section style="order:8" class="tile full">
+      <h2>Streaks</h2>
+      <ul id="streaks"></ul>
+    </section>
+    </div>
+    <div class="side">
+    <section style="order:2" class="tile deep full" id="weatherTile">
+      <h2>Weather <button class="add" id="weatherTown">Choose town</button></h2>
+      <div id="weatherNone"><p>Pick your town to see its forecast. It’s saved on this device only.</p><div class="row"><button id="weatherPick" class="primary grow">Choose your town</button></div></div>
+      <p id="weatherProblem" class="problem" role="alert"></p>
+      <div id="weatherBody">
+        <div id="weatherNow"></div>
+        <h3>Next 24 hours <span>rain chance, wind in mph</span></h3>
+        <ul id="weatherHours" tabindex="0" aria-label="Next 24 hours, scrolls sideways"></ul>
+        <h3>Next 7 days <span>rain chance, top wind</span></h3>
+        <ul id="weatherDays"></ul>
+      </div>
+      <div class="credit"><p><span id="weatherAt" role="status"></span> <span id="weatherFill"></span> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), using the UK Met Office model.</p><button id="weatherGo" class="add">Update</button></div>
+    </section>
+    <section style="order:4" class="tile deep full" id="stepsTile">
       <h2>Steps today <button class="add" id="stepsSync">Update</button></h2>
       <div class="big"><span id="stepsTotal">–</span><small> of 10,000</small></div>
       <div class="track"><i id="stepsBar"></i></div>
       <p id="stepsInfo"></p>
     </section>
-    <section class="tile deep full" id="waterTile">
+    <section style="order:5" class="tile deep full" id="waterTile">
       <h2>Water</h2>
       <div class="level"><div class="big"><span id="water">0</span><small> of 3 litres</small></div><div class="glass"><i id="fill"></i></div></div>
       <div class="row">
@@ -56,19 +96,7 @@
         <button id="wp2" class="grow" aria-label="Add 500 millilitres">+ 500 ml</button>
       </div>
     </section>
-    <section class="tile lit full">
-      <h2>Top 3 today <span id="topCount"></span></h2>
-      <ol id="top"></ol>
-    </section>
-    <section class="tile deep full">
-      <h2>Habits <span id="habitsCount"></span></h2>
-      <div id="habits"></div>
-      <form id="habitForm"><input placeholder="Add a habit" aria-label="New habit" enterkeyhint="done"><button class="primary">Add</button></form>
-    </section>
-    <section class="tile full">
-      <h2>Streaks</h2>
-      <ul id="streaks"></ul>
-    </section>
+    </div>
   </div>
 
   <!-- WEEK -->
@@ -88,7 +116,8 @@
 
   <!-- FITNESS -->
   <div class="view" id="view-fitness" hidden>
-    <section class="tile lit full">
+    <div class="side">
+    <section style="order:1" class="tile lit full">
       <table id="totals">
         <thead><tr><td></td><th scope="col">This week</th><th scope="col">This month</th><th scope="col">2027</th></tr></thead>
         <tbody>
@@ -98,61 +127,68 @@
       </table>
       <p id="totalsNote"></p>
     </section>
-    <section class="tile deep full" id="dayTile">
+    <section style="order:2" class="tile deep full" id="dayTile">
       <h2><label for="fitDate">Day to add or correct</label></h2>
       <div class="weeknav"><button id="prevDay" aria-label="Day before">‹</button><input id="fitDate" type="date"><button id="nextDay" aria-label="Day after">›</button></div>
       <div class="week" id="week"></div>
       <p id="fitDayNote"></p>
     </section>
-    <button class="tile toggle" id="gym" aria-pressed="false">
+    <button style="order:3" class="tile toggle" id="gym" aria-pressed="false">
       <span class="h2" id="gymLabel">Gym today</span>
       <span class="tick" aria-hidden="true"></span>
       <span class="note" id="gymNote"></span>
     </button>
-    <section class="tile">
+    <section style="order:4" class="tile">
       <h2><label for="km" id="kmLabel">Run today</label></h2>
       <div class="field"><input id="km" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0"><small>km</small></div>
       <p id="kmNote"></p>
     </section>
-    <section class="tile deep full" id="runChartTile">
-      <h2>Running, last 8 weeks</h2>
-      <div id="runChart"></div>
-    </section>
-    <section class="tile deep full" id="stepsChartTile">
-      <h2>Steps, last 14 days</h2>
-      <div id="stepsChart"></div>
-    </section>
-    <section class="tile deep full" id="sleepChartTile">
-      <h2>Sleep, last 14 days</h2>
-      <div id="sleepChart"></div>
-    </section>
-    <section class="tile full">
+    <section style="order:8" class="tile full">
       <h2>Garmin</h2>
       <p id="garminNote" role="status"></p>
       <div class="row"><button id="garminGo" class="primary grow">Update</button><button id="garminSetup" class="grow">Set up</button></div>
     </section>
+    </div>
+    <div class="side">
+    <section style="order:5" class="tile deep full" id="runChartTile">
+      <h2>Running, last 8 weeks</h2>
+      <div id="runChart"></div>
+    </section>
+    <section style="order:6" class="tile deep full" id="stepsChartTile">
+      <h2>Steps, last 14 days</h2>
+      <div id="stepsChart"></div>
+    </section>
+    <section style="order:7" class="tile deep full" id="sleepChartTile">
+      <h2>Sleep, last 14 days</h2>
+      <div id="sleepChart"></div>
+    </section>
+    </div>
   </div>
 
   <!-- MONEY -->
   <div class="view" id="view-money" hidden>
-    <section class="tile lit wide">
+    <div class="side">
+    <section style="order:1" class="tile lit wide">
       <h2>Profit this month</h2>
       <div class="big" id="profit"></div>
       <p id="year"></p>
       <div class="row"><button id="sheetGo" class="grow"></button><button id="sheetSetup">Set up</button></div>
     </section>
-    <section class="tile">
+    <section style="order:2" class="tile">
       <h2><label for="in">Money in</label></h2>
       <div class="field"><input id="in" type="number" step="0.01" inputmode="decimal" placeholder="0"></div>
     </section>
-    <section class="tile deep">
+    <section style="order:3" class="tile deep">
       <h2><label for="out">Money out</label></h2>
       <div class="field"><input id="out" type="number" step="0.01" inputmode="decimal" placeholder="0"></div>
     </section>
-    <section class="tile deep full" id="moneyChartTile">
+    </div>
+    <div class="side">
+    <section style="order:4" class="tile deep full" id="moneyChartTile">
       <h2>Money in and out, last 6 months</h2>
       <div id="moneyChart"></div>
     </section>
+    </div>
   </div>
 
   <!-- 2027 -->
@@ -163,6 +199,18 @@
       <h3><span id="quarterDates"></span><span id="quarterCount"></span></h3>
       <p id="yearNote">Added up from Q1 to Q4. Goals with the same name are joined. To add progress, open the quarter.</p>
       <ul id="quarterGoals"></ul>
+    </section>
+    <section class="tile deep full" id="syncTile">
+      <h2>Sync <span id="syncState"></span></h2>
+      <p id="syncNote" role="status"></p>
+      <div id="rulesBox" hidden>
+        <p>These rules let in your Google account and nobody else. Copy them, then paste them over everything in Firebase → Firestore → Rules, and press Publish.</p>
+        <textarea id="rulesText" readonly rows="8" aria-label="Security rules to copy"></textarea>
+        <div class="row"><button id="rulesCopy" class="primary grow">Copy rules</button><button id="rulesTry" class="grow">I’ve published them</button></div>
+      </div>
+      <details id="syncReport" hidden><summary id="syncReportHead"></summary><ul id="syncNotes"></ul></details>
+      <div class="row"><button id="syncIn" class="primary grow">Sign in with Google</button><button id="syncSetup" class="grow">Set up</button><button id="syncOut">Sign out</button></div>
+      <div class="row" id="syncBeforeRow"><button id="syncBefore" class="grow">Save my copy from before syncing</button></div>
     </section>
     <section class="tile full">
       <h2>Backup</h2>
@@ -264,6 +312,30 @@
   <ul id="entries"></ul>
 </dialog>
 
+<!-- Choosing a town for the weather. Kept on this device only -->
+<dialog id="townSheet" aria-labelledby="townHead">
+  <form id="townForm">
+    <h2 id="townHead">Choose your town</h2>
+    <label>Town or city<input id="townName" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" placeholder="Newport, Wales"></label>
+    <p id="townProblem" class="problem" role="status"></p>
+    <div class="row"><button type="button" id="townCancel">Cancel</button><button class="primary grow">Search</button></div>
+  </form>
+  <ul id="towns"></ul>
+</dialog>
+
+<!-- Firebase set-up. Kept on this device only, not in the app's code -->
+<dialog id="fireSheet" aria-labelledby="fireHead">
+  <form id="fireForm">
+    <h2 id="fireHead">Set up syncing</h2>
+    <label>Your firebaseConfig from Firebase<textarea id="fireConfig" rows="5" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="const firebaseConfig = { apiKey: …"></textarea></label>
+    <label>Web client ID<input id="fireClient" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
+    <label>This app’s address, to paste into Google<input id="fireAddress" readonly></label>
+    <div class="row"><button type="button" id="fireAddressCopy" class="grow">Copy address</button><button type="button" id="fireCopy" class="grow">Copy for other devices</button></div>
+    <p id="fireProblem" class="problem" role="alert"></p>
+    <div class="row"><button type="button" id="fireCancel">Cancel</button><button class="primary grow">Save</button></div>
+  </form>
+</dialog>
+
 <!-- Colour picker -->
 <dialog id="colourSheet" aria-labelledby="colourTitle">
   <h2 id="colourTitle">Background colour</h2>
@@ -296,6 +368,7 @@
   </form>
 </dialog>
 
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
