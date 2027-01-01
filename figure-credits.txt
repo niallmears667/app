@@ -1,0 +1,9 @@
+The 3D figure (figure.bin)
+
+human-muscle-rig (c) 2026 Robin Neubauer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Adapted from BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution 4.0 International
+(https://dbarchive.biosciencedbc.jp/en/bodyparts3d/).
+
+Source: https://github.com/robin38n/human-muscle-rig (release 1.2.0, the lighter male figure)
+Changed for this app: the skeleton and movements were removed, its parts were grouped into 18 muscles,
+and it was repacked into a smaller file.

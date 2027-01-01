@@ -1,4 +1,4 @@
-// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.00 ----------
+// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.10 ----------
 // Your planner always lives on this device first, so it works offline. Once you sign in:
 //   1. The planner is treated as small records: one per day, to-do, event, goal and so on.
 //   2. Each change goes into a queue ("outbox") on this device, with the time you made it.
@@ -221,7 +221,7 @@ function merge(remote, batch, device, notes) {
 const sameDoc = (a, b) => !!a && sameValue(a.v, b.v);
 
 // Notes about entries that differed, in plain words
-const FIELD = { km: 'run', litres: 'water (litres)', in: 'money in', out: 'money out', sleep: 'sleep', steps: 'steps', mins: 'length', target: 'target', client: 'Google client ID', id: 'Google Sheet', date: 'date', time: 'time', text: 'name', name: 'name', part: 'body part', parts: 'body parts', body: 'bodyweight' };
+const FIELD = { km: 'run', litres: 'water (litres)', in: 'money in', out: 'money out', sleep: 'sleep', steps: 'steps', mins: 'length', target: 'target', client: 'Google client ID', id: 'Google Sheet', date: 'date', time: 'time', text: 'name', name: 'name', part: 'body part', parts: 'body parts', body: 'bodyweight', main: 'main muscles', also: 'secondary muscles' };
 function saveNotes(id, doc, notes) {
   if (!notes.length) return;
   const [kind, k] = splitId(id), v = doc.v, all = readKey(NOTES) || [];

@@ -1,4 +1,4 @@
-const VERSION = 'v2.00';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.10';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1087,7 +1087,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1333,6 +1333,7 @@ function readBackup(text) {
   if (!good) throw new Error('Not a planner backup');
   const safeId = x => { if (x.id !== undefined && !/^[\w-]{1,80}$/.test(x.id)) delete x.id; if (x.n !== undefined && !Number.isFinite(x.n)) delete x.n; };
   for (const l of [d.todos, d.goals, d.events, d.books || [], d.quarterGoals || []]) for (const x of l) { safeId(x); for (const e of x.log || []) safeId(e); }
+  for (const x of d.exercises || []) for (const k of ['main', 'also']) if (x[k] !== undefined) { if (Array.isArray(x[k])) x[k] = x[k].filter(isMuscle); else delete x[k]; }
   for (const w of d.workouts || []) for (const x of [w, ...w.sets]) { safeId(x); x.id ||= randomId(); }
   if (d.sheet && !(typeof d.sheet.client === 'string' && typeof d.sheet.id === 'string')) delete d.sheet;
   return { ...blank(), ...d, theme: { ...blank().theme, ...(obj(d.theme) ? d.theme : {}) } };
@@ -1467,7 +1468,7 @@ function toast(text, undo) {
   }
   if (!ref) startStore();
   $('status').textContent = note;
-  syncButtons(); workoutButtons();
+  syncButtons(); workoutButtons(); muscleButtons();
   document.body.classList.remove('wait');
   applyTheme();
   $('version').textContent = 'Planner ' + VERSION;

@@ -3,7 +3,7 @@
    The palette button in the app changes these four numbers. */
 :root{
   color-scheme:dark;
-  --version:"v2.00";
+  --version:"v2.10";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
@@ -282,6 +282,24 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 #gymSheet #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 76px)}
 @media(min-width:700px){#gymSheet{width:480px;height:min(100dvh - 40px,860px);margin:auto;border:1.5px solid var(--edge);border-radius:24px}}
 @media(max-height:640px){.dial button,.dial input{min-height:50px}#setLog,#setCancel{min-height:54px}}
+
+/* Muscles */
+#fitTabs,#ranges{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}#ranges{margin-bottom:10px}#ranges button{padding:0 6px;font-size:.9rem}
+#fitTabs [aria-pressed=true],#ranges [aria-pressed=true]{background:var(--glow);color:var(--on-glow)}
+.bodyGrid{display:grid;gap:18px}.bodyGrid>div{min-width:0}
+.stage{position:relative;height:min(52vh,520px);min-height:300px}
+#figure{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#figure:active{cursor:grabbing}
+#figureNote{position:absolute;inset:0;display:grid;place-items:center;text-align:center;margin:0;pointer-events:none}
+.scale{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:.8rem;color:var(--soft)}.scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,hsl(var(--h) calc(16%*var(--sat)) 40%),var(--glow))}
+#musclePanel{padding:12px 14px;border-radius:16px;background:hsl(var(--h) calc(100%*var(--sat)) 81%/.09);scroll-margin-bottom:110px}#muscleHint{margin:0}
+#muscleName{margin:0 0 6px;font-size:1.25rem;color:var(--ink)}
+#musclePanel dl{margin:0;display:grid;gap:4px}#musclePanel dl div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}#musclePanel dt{color:var(--soft);font-size:.88rem}#musclePanel dd{margin:0;font-weight:600;text-align:right}
+#muscleList{margin-top:8px}#muscleList li{border-top:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.16)}#muscleList .item{min-height:54px;font-weight:600;padding:8px 0}#muscleList small{display:block}#muscleList .change{color:var(--ink);font-weight:600}#muscleList .none{color:var(--soft);font-weight:400}
+.up{color:#6dffb0!important}.down{color:#ffb38a!important}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:0 12px;font-size:.88rem;font-weight:500}.chips b{margin-left:8px;font-variant-numeric:tabular-nums}.chips p{width:100%}
+.chips [aria-pressed=true],#exMuscles .main{background:var(--glow);color:var(--on-glow);font-weight:600}#exMuscles .also{background:hsl(var(--h) calc(100%*var(--sat)) 77%/.22);border:1px dashed var(--glow)}
+#muscleTile summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:.9rem}#muscleTile summary::after{content:"▾";margin-left:8px}#muscleTile details p{margin:0 0 8px}#muscleTile a{color:var(--ink)}#unset{margin:10px 0}
+@media(min-width:900px){.bodyGrid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}.stage{height:min(calc(100vh - 330px),680px);min-height:380px}#fitTabs{max-width:360px}}
 
 /* Progress */
 #progKinds{display:flex;gap:6px;margin:10px 0}#progKinds button{flex:1;padding:4px 6px;font-size:.85rem;line-height:1.15}

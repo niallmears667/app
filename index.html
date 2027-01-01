@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#04140d">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.00">
+<meta name="planner-version" content="v2.10">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -117,6 +117,7 @@
 
   <!-- FITNESS -->
   <div class="view" id="view-fitness" hidden>
+    <div id="fitTabs" class="full" role="group" aria-label="Fitness view"><button data-view="activity">Activity</button><button data-view="muscles">Muscles</button></div>
     <div class="side">
     <section style="order:3" class="tile lit full">
       <table id="totals">
@@ -164,6 +165,37 @@
       <div id="sleepChart"></div>
     </section>
     </div>
+    <section class="tile deep full" id="muscleTile" hidden>
+      <div id="ranges" role="group" aria-label="Time"><button data-range="today">Today</button><button data-range="week">This week</button><button data-range="month">This month</button></div>
+      <div class="bodyGrid">
+        <div>
+          <div class="stage"><canvas id="figure" tabindex="0" role="img" aria-label="3D figure of your muscles. Drag or use the left and right arrow keys to spin it. Every muscle can also be chosen by name."></canvas><p id="figureNote" role="status"></p></div>
+          <div class="row"><button id="turnFront" class="grow">Front</button><button id="turnBack" class="grow">Back</button><button id="turnReset" class="grow">Reset</button></div>
+          <div class="scale" aria-hidden="true"><span>0</span><i></i><span id="scaleTop"></span></div>
+        </div>
+        <div>
+          <div id="musclePanel" aria-live="polite">
+            <p id="muscleHint">Drag to spin. Tap a muscle to see its exercises and strength change.</p>
+            <div id="muscleInfo">
+              <h3 id="muscleName"></h3>
+              <dl><div><dt>Worked</dt><dd id="muscleSets"></dd></div><div><dt>Last trained</dt><dd id="muscleLast"></dd></div><div><dt>Strength, last 4 weeks</dt><dd id="muscleStrength"></dd></div></dl>
+              <ul id="muscleList"></ul>
+              <p id="muscleIdeas"></p>
+            </div>
+          </div>
+          <h3 id="workedHead"></h3>
+          <div id="worked" class="chips"></div>
+          <details id="restBox"><summary id="restHead"></summary><div id="rest" class="chips"></div></details>
+          <div id="unset" class="chips"></div>
+          <details><summary>How this is worked out</summary>
+            <p>A set counts as 1 for its main muscles and ½ for its secondary ones. More sets make a muscle brighter.</p>
+            <p>Strength compares your best estimated one-rep max in the last 4 weeks with the 4 weeks before. Bodyweight exercises compare your most reps in a set. A muscle shows the average of the exercises where it’s a main muscle.</p>
+            <p>To change an exercise’s muscles, open it in Activity → Workout and tap Edit.</p>
+            <p>3D figure: <a href="https://github.com/robin38n/human-muscle-rig" target="_blank" rel="noopener">human-muscle-rig</a> © 2026 Robin Neubauer, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Adapted from <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science, CC BY 4.0. Simplified for this app.</p>
+          </details>
+        </div>
+      </div>
+    </section>
     <section style="order:20" class="tile deep full" id="workoutTile">
       <h2>Workout</h2>
       <div class="gymGrid">
@@ -407,6 +439,7 @@
     <label>Name<input id="exName" autocomplete="off" autocapitalize="sentences"></label>
     <label>Body part<select id="exPart"></select></label>
     <label class="check-row"><input type="checkbox" id="exBody">Bodyweight (reps only)</label>
+    <div><span class="cap">Muscles: tap once for main, twice for secondary</span><div id="exMuscles" class="chips" role="group" aria-label="Muscles"></div></div>
     <p id="exHint"></p>
     <p id="exProblem" class="problem" role="alert"></p>
     <div class="row"><button type="button" id="exDelete">Delete</button><button type="button" id="exCancel">Cancel</button><button class="primary grow">Save</button></div>
@@ -447,6 +480,7 @@
 
 <script src="sync.js"></script>
 <script src="workout.js"></script>
+<script src="muscles.js"></script>
 <script src="app.js"></script>
 <script src="check.js"></script>
 </body>

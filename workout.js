@@ -1,4 +1,4 @@
-// ---------- WORKOUT LOG AND PROGRESS. v2.00 ----------
+// ---------- WORKOUT LOG AND PROGRESS. v2.10 ----------
 // A workout looks like { date, start, end, parts: ['Chest'], sets: [{ x: exercise id, kg, reps }] }. No "end" means it's still going.
 // An exercise looks like { name, part, body }. body: true means bodyweight, so only reps are logged
 const PARTS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
@@ -102,9 +102,10 @@ function openExercise(x) {
   $('exName').value = x?.name || '';
   $('exPart').replaceChildren(...[...PARTS, 'Other'].map(p => { const o = el('option', '', p); o.value = p; return o; }));
   $('exPart').value = x ? partOf(x) : partM;
+  startChosen(x);
   $('exBody').checked = !!x?.body; $('exBody').disabled = !!logged;
   $('exHint').textContent = logged ? plural(logged, 'set') + ' logged, so it can’t be deleted or switched between weight and reps.' : '';
-  $('exDelete').hidden = !x || !!logged;
+  $('exDelete').hidden = !x || !!logged || !s.exercises.includes(x);
   $('exProblem').textContent = '';
   $('exSheet').showModal();
 }
@@ -115,7 +116,7 @@ function saveExercise(e) {
   $('exProblem').textContent = problem;
   if (problem) return;
   const x = exE || exerciseFor(name, body, part);
-  Object.assign(x, { name, part, body }); keep(s.exercises, x);
+  Object.assign(x, { name, part, body, ...readChosen() }); keep(s.exercises, x);
   partM = part; progE = x; progAt = null;
   $('exSheet').close(); change();
 }
@@ -294,7 +295,7 @@ let progM = 'top', progAt = null;     // the measure and point being looked at
 function drawProgress() {
   const x = progE, rows = x ? sessions(x) : [], measures = measuresFor(x || {});
   $('progName').textContent = x ? x.name : 'Progress';
-  $('progLog').hidden = !x; $('progEdit').hidden = !x || !s.exercises.includes(x);
+  $('progLog').hidden = !x; $('progEdit').hidden = !x;
   $('progNone').hidden = !!rows.length; $('progBody').hidden = !rows.length;
   $('progNone').textContent = x ? 'Nothing logged yet. Your chart and personal bests will appear here.' : 'Tap an exercise to see its progress or log it.';
   if (!rows.length) return;
