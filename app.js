@@ -1,4 +1,4 @@
-const VERSION = 'v2.11';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.20';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1058,6 +1058,7 @@ function applyTheme() {
   css.setProperty('--bh', h); css.setProperty('--bsat', sat);
   css.setProperty('--h', s.theme.tint ? h : 150); css.setProperty('--sat', s.theme.tint ? sat : 1);
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
+  figure.redraw(); drawMini();
   $('tint').checked = s.theme.tint;
   for (const b of $('swatches').children) b.setAttribute('aria-pressed', b.dataset.name === s.theme.name);
 }
@@ -1087,7 +1088,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawGarmin(); drawSync();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);

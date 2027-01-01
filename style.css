@@ -3,7 +3,7 @@
    The palette button in the app changes these four numbers. */
 :root{
   color-scheme:dark;
-  --version:"v2.11";
+  --version:"v2.20";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
@@ -300,6 +300,11 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 .chips [aria-pressed=true],#exMuscles .main{background:var(--glow);color:var(--on-glow);font-weight:600}#exMuscles .also{background:hsl(var(--h) calc(100%*var(--sat)) 77%/.22);border:1px dashed var(--glow)}
 #muscleTile summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:.9rem}#muscleTile summary::after{content:"▾";margin-left:8px}#muscleTile details p{margin:0 0 8px}#muscleTile a{color:var(--ink)}#unset{margin:10px 0}
 @media(min-width:900px){.bodyGrid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}.stage{height:min(calc(100vh - 330px),680px);min-height:380px}#fitTabs{max-width:360px}}
+
+/* The small summary on Today */
+.mini{display:flex;align-items:center;gap:14px}#miniFigure{flex:none;border:0;background:none;padding:0;box-shadow:none}#miniCanvas{display:block;width:150px;height:168px}
+#miniStats{flex:1;min-width:0;margin:0;display:grid;gap:10px}#miniStats dt{font-size:.8rem;color:var(--soft)}#miniStats dd{margin:0;font-weight:600;font-size:.95rem;overflow-wrap:anywhere}
+@media(min-width:900px){#miniCanvas{width:188px;height:210px}.mini{gap:28px}}@media(max-width:359px){#miniCanvas{width:120px;height:134px}}
 
 /* Progress */
 #progKinds{display:flex;gap:6px;margin:10px 0}#progKinds button{flex:1;padding:4px 6px;font-size:.85rem;line-height:1.15}
