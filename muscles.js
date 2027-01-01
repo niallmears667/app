@@ -1,4 +1,4 @@
-// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.21 ----------
+// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.22 ----------
 // The order matters: it matches the muscle numbers inside figure.bin. "turn" is the side a muscle is best seen from
 const FRONT = 0, BACK = Math.PI;
 const MUSCLES = [
@@ -148,26 +148,27 @@ const readChosen = () => ({ main: MUSCLES.filter(m => chosenM[m.id] === 'main').
 // ---- The 3D figure ----
 // Drawn with WebGL, which is built into the browser. Each point of the figure knows its muscle's number (1 to 18)
 const figure = (() => {
-  let gl, prog, pickProg, count = 0, data = null, state = '', levels = MUSCLES.map(() => 0), chosen = -1, angle = 0, tilt = 0, frame = 0, goal = null, spin = 0, box, last = 0, failed = 0;
-  // Numbers above 18: 19 tendons, neck and shins, 20 hands and feet, 21 head, 22 hair
-  const VERT = `attribute vec4 a; attribute vec4 n; uniform mat3 r; uniform vec2 s; uniform float lv[23]; uniform float pick; varying vec3 v, m; varying vec4 c;
-    void main(){ m = a.xyz / 30000.0; vec3 p = r * m; gl_Position = vec4(p.x*s.x, p.y*s.y, -p.z*.5, 1.0); v = r * n.xyz; int g = int(a.w + .5); c = vec4(lv[g], n.w / 127.0, a.w, pick); }`;
-  const FRAG = `precision highp float; varying vec3 v, m; varying vec4 c; uniform vec3 base, glow, skin, hair; uniform float sel;
-    float spot(vec2 p, vec2 r){ return 1.0 - smoothstep(.8, 1.15, length(p / r)); }
-    void main(){ float g = floor(c.z + .5); if (c.w > .5) { gl_FragColor = vec4(g / 255.0, 0.0, 0.0, 1.0); return; }
-      vec3 n = normalize(v); float k = c.x, key = max(dot(n, normalize(vec3(-.4,.55,.75))), 0.0), fill = max(dot(n, normalize(vec3(.8,.1,.5))), 0.0), rim = pow(1.0 - max(n.z, 0.0), 2.5);
-      float l = .46 + .52 * key + .16 * fill; vec3 col = g > 21.5 ? hair : g > 19.5 ? skin : mix(base, glow, k);
-      if (g > 20.5 && g < 21.5) {          // a simple, friendly face
-        vec3 f = (m - vec3(0.0, .8562, -.0268)) / vec3(.0933, .1248, .1243); float front = smoothstep(.3, .5, f.z); vec2 e = vec2(abs(f.x), f.y);
-        float smile = (1.0 - smoothstep(.022, .045, abs(e.y + .56 - e.x * e.x * .9))) * (1.0 - smoothstep(.27, .33, e.x));
-        float brow = (1.0 - smoothstep(.025, .05, abs(e.y - .235 + (e.x - .36) * (e.x - .36) * 1.3))) * (1.0 - smoothstep(.15, .2, abs(e.x - .36)));
-        col = mix(col, vec3(1.0, .55, .5) * (.5 + .5 * skin), front * .22 * spot(e - vec2(.52, -.30), vec2(.2, .13)));
-        col = mix(col, hair * .55, front * clamp(smile + brow, 0.0, 1.0));
-        col = mix(col, vec3(.06, .08, .08), front * spot(e - vec2(.35, .04), vec2(.085, .085)));
-        col = mix(col, vec3(1.0), front * spot(e - vec2(.38, .075), vec2(.028, .024))); }
-      float ao = .58 + .42 * c.y; col = col * l * ao * (1.0 + .2 * k) + glow * rim * .16 + glow * k * k * .1 + vec3(.10) * pow(key, 14.0);
-      if (abs(g - sel) < .5) { float line = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 9.0)); col = mix(col, vec3(1.0), .3 + .35 * line); }
+  let gl, prog, edge, shape = null, count = 0, data = null, state = '', levels = MUSCLES.map(() => 0), chosen = -1, angle = 0, tilt = 0, frame = 0, goal = null, spin = 0, box, last = 0, failed = 0;
+  // Drawn like a diagram: flat colours, dark gaps between muscles and a white outline. The head and hands are left empty.
+  // Numbers above 18: 19 other muscles and feet, 20 hands, 21 head, 22 hair. n.w says how far a point is from its muscle's edge
+  const VERT = `attribute vec4 a; attribute vec4 n; uniform mat3 r; uniform vec2 s; uniform float lv[23]; uniform float pick; varying vec3 v; varying vec4 c;
+    void main(){ vec3 p = r * (a.xyz / 30000.0); gl_Position = vec4(p.x*s.x, p.y*s.y, -p.z*.5, 1.0); v = r * n.xyz; int g = int(a.w + .5); c = vec4(lv[g], n.w / 127.0, a.w, pick); }`;
+  const FRAG = `precision highp float; varying vec3 v; varying vec4 c; uniform vec3 rest, low, glow, gap, line, empty; uniform float sel;
+    void main(){ float g = floor(c.z + .5);
+      if (c.w > .5) { gl_FragColor = vec4(g / 255.0, 0.0, 0.0, 1.0); return; }
+      vec3 n = normalize(v); float k = c.x, light = .84 + .2 * max(dot(n, normalize(vec3(-.35,.5,.8))), 0.0);
+      vec3 col = g > 19.5 ? empty : k > 0.0 ? mix(low, glow, k) : rest;
+      if (abs(g - sel) < .5) { float s = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 9.0)); col = mix(col, vec3(1.0), .3 + .4 * s); }
+      col *= light;
+      if (g > 19.5) col = mix(col, line, g < 20.5 ? smoothstep(.45, .12, n.z) * .5 : 0.0);      // a faint line, so fingers still show
+      else col = mix(gap, col, smoothstep(.16, .34, c.y));
       gl_FragColor = vec4(col, 1.0); }`;
+  // The outline: looks at a silhouette of the figure, and paints white wherever the edge is close by
+  const EDGE_V = `attribute vec2 q; varying vec2 u; void main(){ u = q * .5 + .5; gl_Position = vec4(q, 0.0, 1.0); }`;
+  const EDGE_F = `precision mediump float; varying vec2 u; uniform sampler2D shape; uniform vec2 px; uniform vec3 line;
+    float at(float x, float y){ return step(.001, texture2D(shape, u + vec2(x, y) * px).a); }
+    void main(){ float a = at(0.,0.); a += at(1.,0.) + at(-1.,0.) + at(0.,1.) + at(0.,-1.) + at(.71,.71) + at(-.71,.71) + at(.71,-.71) + at(-.71,-.71);
+      a += at(.5,0.) + at(-.5,0.) + at(0.,.5) + at(0.,-.5); gl_FragColor = vec4(line, min(1.0, a * .4)); }`;
   const shader = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(x)); return x; };
   const say = text => { $('figureNote').textContent = text; $('figureNote').hidden = !text; };
   function build() {
@@ -180,7 +181,9 @@ const figure = (() => {
     load(gl.ARRAY_BUFFER, new Int8Array(data, 16 + points * 8, points * 4)); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, false, 0, 0);
     load(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(data, 16 + points * 12, count));
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
-    pickProg = null;
+    edge = gl.createProgram(); gl.attachShader(edge, shader(gl.VERTEX_SHADER, EDGE_V)); gl.attachShader(edge, shader(gl.FRAGMENT_SHADER, EDGE_F)); gl.bindAttribLocation(edge, 2, 'q'); gl.linkProgram(edge);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0);
+    shape = null;
   }
   async function start() {
     if (state || Date.now() - failed < 5000) return;
@@ -192,13 +195,31 @@ const figure = (() => {
     } catch (e) { state = ''; failed = Date.now(); say(e.message === 'no webgl' ? 'This device can’t show the 3D figure. You can still tap a muscle’s name.' : 'The figure couldn’t load. You can still tap a muscle’s name.'); if (e.message === 'no webgl') state = 'none'; drawMini(); }
   }
   const colour = (h, sat, l) => { sat /= 100; l /= 100; const f = n => { const k = (n + h / 30) % 12; return l - sat * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
+  // A hidden picture to draw into
+  function offscreen(w, h, depth) {
+    const f = gl.createFramebuffer(), t = gl.createTexture(), z = depth && gl.createRenderbuffer();
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    if (z) { gl.bindRenderbuffer(gl.RENDERBUFFER, z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z); }
+    return { f, t, w, h, drop: () => { gl.deleteFramebuffer(f); gl.deleteTexture(t); if (z) gl.deleteRenderbuffer(z); } };
+  }
   function paint(pick) {
     const w = box.width, h = box.height, at = name => gl.getUniformLocation(prog, name), css = getComputedStyle(document.documentElement), H = +css.getPropertyValue('--h'), S = +css.getPropertyValue('--sat');
-    const ca = Math.cos(angle), sa = Math.sin(angle), ct = Math.cos(tilt), st = Math.sin(tilt), fit = Math.min(.96, w / h / .44 * .96);
+    const ca = Math.cos(angle), sa = Math.sin(angle), ct = Math.cos(tilt), st = Math.sin(tilt), fit = Math.min(.97, w / h / .44 * .95);
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix3fv(at('r'), false, [ca, st * sa, -ct * sa, 0, ct, st, sa, -st * ca, ct * ca]);
-    gl.uniform2f(at('s'), fit * h / w, fit); gl.uniform1fv(at('lv'), [0, ...levels.map(v => v ? .35 + .65 * v : 0), 0, 0, 0, 0]); gl.uniform1f(at('pick'), pick ? 1 : 0); gl.uniform1f(at('sel'), chosen < 0 ? -9 : chosen + 1);
-    gl.uniform3fv(at('base'), colour(H, 14 * S, 44)); gl.uniform3fv(at('glow'), colour(H, 100 * S, 70)); gl.uniform3fv(at('skin'), colour(28, 30, 74)); gl.uniform3fv(at('hair'), colour(24, 30, 24));
+    gl.uniform2f(at('s'), fit * h / w, fit); gl.uniform1fv(at('lv'), [0, ...levels.map(v => v ? .15 + .85 * v : 0), 0, 0, 0, 0]); gl.uniform1f(at('pick'), pick ? 1 : 0); gl.uniform1f(at('sel'), chosen < 0 ? -9 : chosen + 1);
+    for (const [name, c] of [['rest', colour(H, 5 * S, 27)], ['low', colour(H, 45 * S, 27)], ['glow', colour(H, 88 * S, 66)], ['gap', colour(H, 25 * S, 6)], ['empty', colour(H, 55 * S, 13)], ['line', colour(H, 20 * S, 91)]]) gl.uniform3fv(at(name), c);
+    if (!pick) {
+      if (!shape || shape.w !== w || shape.h !== h) { if (shape) shape.drop(); shape = offscreen(w, h, false); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shape.f); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.uniform1f(at('pick'), 1);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(edge); gl.bindTexture(gl.TEXTURE_2D, shape.t);
+      const wide = Math.max(1.5, h / 290); gl.uniform2f(gl.getUniformLocation(edge, 'px'), wide / w, wide / h); gl.uniform3fv(gl.getUniformLocation(edge, 'line'), colour(H, 20 * S, 91));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.useProgram(prog); gl.enable(gl.DEPTH_TEST); gl.uniform1f(at('pick'), 0);
+    }
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
   function draw() {
@@ -217,12 +238,12 @@ const figure = (() => {
       if (more) draw();
     });
   }
-  // A still picture of the front and back, copied on to another canvas. Returns false if there's nothing to show
+  // A still picture of the front and back, copied on to another canvas. It's drawn large and shrunk, so thin lines stay smooth. Returns false if there's nothing to show
   let taken = '';
   function snapshot(to, lv) {
     start();
     if (state === 'none' || (!state && failed)) return false;
-    const d = Math.min(devicePixelRatio || 1, 2), css = getComputedStyle(document.documentElement), h = Math.round(210 * d), w = Math.round(94 * d), now = [lv, d, css.getPropertyValue('--h'), css.getPropertyValue('--sat')].join();
+    const d = 3, css = getComputedStyle(document.documentElement), h = Math.round(210 * d), w = Math.round(94 * d), now = [lv, d, css.getPropertyValue('--h'), css.getPropertyValue('--sat')].join();
     if (state !== 'ready' || gl.isContextLost() || now === taken) return true;
     const was = [levels, chosen, angle, tilt];
     to.width = w * 2; to.height = h; box.width = w; box.height = h;
@@ -234,16 +255,14 @@ const figure = (() => {
   // Which muscle is under this point? The figure is drawn once in "number colours" and read back. Nearby points are tried too, for fingers
   function muscleAt(x, y) {
     if (state !== 'ready') return null;
-    const w = box.width, h = box.height, d = w / box.clientWidth, f = gl.createFramebuffer(), t = gl.createTexture(), z = gl.createRenderbuffer(), px = new Uint8Array(4); let hit = null, inside = false;
-    gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindRenderbuffer(gl.RENDERBUFFER, z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z);
+    const w = box.width, h = box.height, d = w / box.clientWidth, px = new Uint8Array(4), hide = offscreen(w, h, true); let hit = null, inside = false;
     paint(true);
     search: for (const r of [0, 6, 11]) for (let i = 0; i < (r ? 8 : 1); i++) {
       gl.readPixels(Math.round((x + r * Math.cos(i * Math.PI / 4)) * d), Math.round(h - (y + r * Math.sin(i * Math.PI / 4)) * d), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       if (px[0]) inside = true;
       if (px[0] > 0 && px[0] <= MUSCLES.length) { hit = MUSCLES[px[0] - 1].id; break search; }
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(t); gl.deleteRenderbuffer(z);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); hide.drop();
     draw();
     return hit || (inside ? '' : null);          // '' = a part that isn't tracked, such as a hand
   }
