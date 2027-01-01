@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#04140d">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
+<meta name="planner-version" content="v2.00">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -117,13 +118,6 @@
   <!-- FITNESS -->
   <div class="view" id="view-fitness" hidden>
     <div class="side">
-    <section style="order:1" class="tile deep full" id="workoutTile">
-      <h2>Workout</h2>
-      <p id="workoutNow"></p>
-      <button id="workoutGo" class="primary">Start workout</button>
-      <ul id="workoutList"></ul>
-      <div class="row"><button id="workoutAll" class="grow"></button></div>
-    </section>
     <section style="order:3" class="tile lit full">
       <table id="totals">
         <thead><tr><td></td><th scope="col">This week</th><th scope="col">This month</th><th scope="col">2027</th></tr></thead>
@@ -157,19 +151,6 @@
     </section>
     </div>
     <div class="side">
-    <section style="order:2" class="tile deep full" id="progTile">
-      <h2>Progress</h2>
-      <p id="progNone">Log a workout and your progress for each exercise will appear here.</p>
-      <div id="progBody">
-        <div class="pair"><select id="progPick" aria-label="Exercise"></select><button id="progRename">Rename</button></div>
-        <div id="progKinds" role="group" aria-label="What to show"></div>
-        <div id="progChart"></div>
-        <table id="progStats"><thead><tr><td></td><th scope="col">Personal best</th><th scope="col">Since you started</th></tr></thead><tbody id="progTable"></tbody></table>
-        <p id="progSince"></p>
-        <p id="progEpley">The one-rep max is an estimate (Epley): weight × (1 + reps ÷ 30). It’s most reliable at 10 reps or fewer.</p>
-        <details><summary>Every session</summary><ul id="progAll"></ul></details>
-      </div>
-    </section>
     <section style="order:7" class="tile deep full" id="runChartTile">
       <h2>Running, last 8 weeks</h2>
       <div id="runChart"></div>
@@ -183,6 +164,36 @@
       <div id="sleepChart"></div>
     </section>
     </div>
+    <section style="order:20" class="tile deep full" id="workoutTile">
+      <h2>Workout</h2>
+      <div class="gymGrid">
+        <div class="gymLeft">
+          <p id="workoutNow"></p>
+          <button id="workoutGo" class="primary">Start workout</button>
+          <div id="partTabs" class="parts" role="group" aria-label="Body part"></div>
+          <ul id="partList"></ul>
+          <button id="exAdd"></button>
+        </div>
+        <div id="progTile">
+          <h3><b id="progName"></b><button id="progEdit">Edit</button></h3>
+          <p id="progNone"></p>
+          <div id="progBody">
+            <div id="progKinds" role="group" aria-label="What to show"></div>
+            <div id="progChart"></div>
+            <table id="progStats"><thead><tr><td></td><th scope="col">Personal best</th><th scope="col">Since you started</th></tr></thead><tbody id="progTable"></tbody></table>
+            <p id="progSince"></p>
+            <p id="progEpley">The one-rep max is an estimate (Epley): weight × (1 + reps ÷ 30). It’s most reliable at 10 reps or fewer.</p>
+            <details><summary>Every session</summary><ul id="progAll"></ul></details>
+          </div>
+          <button id="progLog" class="primary">Log this exercise now</button>
+        </div>
+        <div class="gymRecent">
+          <h3 id="recentHead">Recent workouts</h3>
+          <ul id="workoutList"></ul>
+          <button id="workoutAll"></button>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- MONEY -->
@@ -372,7 +383,8 @@
       <details id="gymMore"><summary>Change the date or delete this workout</summary>
         <label>Date<input id="gymDate" type="date"></label><button id="gymDelete">Delete workout</button></details>
     </div>
-    <div id="gymPick"><h3>Choose an exercise</h3><ul id="pickList"></ul></div>
+    <div id="gymParts"><h3>What are you training?</h3><div id="partChoices" role="group" aria-label="Body parts"></div></div>
+    <div id="gymPick"><div id="pickParts" class="parts" role="group" aria-label="Body part"></div><ul id="pickList"></ul></div>
   </div>
   <div id="gymPad">
     <button id="gymSwap"><b id="gymName"></b><small>Change</small></button>
@@ -381,9 +393,23 @@
     <p id="gymProblem" class="problem" role="alert"></p>
     <div class="row"><button id="setCancel">Cancel</button><button id="setLog" class="primary grow"></button></div>
   </div>
+  <div id="partsPad"><button id="partsGo" class="primary"></button></div>
   <form id="pickForm">
     <div id="pickNew"><label class="check-row"><input type="checkbox" id="pickBody">Bodyweight (reps only)</label><button class="primary" id="pickAdd"></button></div>
     <div class="row"><button type="button" id="pickBack">Back</button><input id="pickName" aria-label="Search or add an exercise" placeholder="Search or add your own" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"></div>
+  </form>
+</dialog>
+
+<!-- Adding or changing an exercise -->
+<dialog id="exSheet" aria-labelledby="exHead">
+  <form id="exForm">
+    <h2 id="exHead"></h2>
+    <label>Name<input id="exName" autocomplete="off" autocapitalize="sentences"></label>
+    <label>Body part<select id="exPart"></select></label>
+    <label class="check-row"><input type="checkbox" id="exBody">Bodyweight (reps only)</label>
+    <p id="exHint"></p>
+    <p id="exProblem" class="problem" role="alert"></p>
+    <div class="row"><button type="button" id="exDelete">Delete</button><button type="button" id="exCancel">Cancel</button><button class="primary grow">Save</button></div>
   </form>
 </dialog>
 
@@ -422,5 +448,6 @@
 <script src="sync.js"></script>
 <script src="workout.js"></script>
 <script src="app.js"></script>
+<script src="check.js"></script>
 </body>
 </html>

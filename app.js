@@ -1,4 +1,4 @@
-const VERSION = 'v1.90';   // sw.js has the same number: change both together
+const VERSION = 'v2.00';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1327,7 +1327,7 @@ function readBackup(text) {
     && [...d.todos, ...d.goals, ...d.events].every(x => typeof x.text === 'string' && day(x.date) && time(x.time))
     && (d.books === undefined || (Array.isArray(d.books) && d.books.every(b => obj(b) && typeof b.text === 'string' && b.date && day(b.date))))
     && (d.quarterGoals === undefined || (Array.isArray(d.quarterGoals) && d.quarterGoals.every(g => obj(g) && goodGoal(g))))
-    && (d.exercises === undefined || (Array.isArray(d.exercises) && d.exercises.every(x => obj(x) && typeof x.name === 'string' && /^[\w-]{1,80}$/.test(x.id))))
+    && (d.exercises === undefined || (Array.isArray(d.exercises) && d.exercises.every(x => obj(x) && typeof x.name === 'string' && /^[\w-]{1,80}$/.test(x.id) && (x.part === undefined || typeof x.part === 'string'))))
     && (d.workouts === undefined || (Array.isArray(d.workouts) && d.workouts.every(w => obj(w) && goodWorkout(w))))
     && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
   if (!good) throw new Error('Not a planner backup');
@@ -1482,5 +1482,5 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- 8. WORK OFFLINE ----------
 // Browsers only allow this on secure (https) addresses, so it does nothing on the Wi-Fi test address
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// check.js starts the helper that does this, and keeps every file on the same version
 navigator.storage?.persist?.().catch(() => {});       // ask the browser not to clear your entries

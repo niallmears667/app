@@ -1,17 +1,27 @@
-// The "service worker": a small helper the browser keeps running for this app.
-// Online, it fetches the newest files and keeps a copy. Offline (or on a very slow
-// connection), it uses the copy. It only stores the app's files, never your entries.
-// The number must match VERSION in app.js. A new number makes phones fetch a full new copy.
-const CACHE = 'planner-v1.90';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'workout.js', 'manifest.webmanifest',
+// The "service worker": a small helper the browser keeps running for this app, so it opens offline.
+// It keeps one complete copy of the app and always uses that copy, so old and new files never mix.
+// When there's a new version, it downloads all of it, checks it, and only then switches over.
+// It only stores the app's files, never your entries.
+const VERSION = 'v2.00';       // must match app.js, index.html, style.css, sync.js, workout.js and check.js
+const CACHE = 'planner-' + VERSION;
+const MARKED = ['index.html', 'style.css', 'app.js', 'sync.js', 'workout.js', 'check.js'];
+const FILES = [...MARKED, 'manifest.webmanifest',
   'firebase/firebase-app.js', 'firebase/firebase-auth.js', 'firebase/firebase-firestore.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const HOME = new URL('./', location).href, KNOWN = new Set(FILES.map(f => new URL(f, location).href));
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE)
-    .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
-});
+self.addEventListener('install', e => e.waitUntil((async () => {
+  const got = await Promise.all(FILES.map(async f => {
+    const r = await fetch(f, { cache: 'reload' });
+    if (!r.ok) throw new Error(f + ' is missing');
+    // Just after an upload, the website can briefly serve a mix. If so, stop: the browser tries again later
+    if (MARKED.includes(f) && !(await r.clone().text()).includes(VERSION)) throw new Error(f + ' is still the old version');
+    return [f, r];
+  }));
+  const c = await caches.open(CACHE);
+  for (const [f, r] of got) { if (f === 'index.html') await c.put('./', r.clone()); await c.put(f, r); }
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   // Remove copies of older versions. Your entries are stored separately and aren't touched
   for (const name of await caches.keys()) if (name.startsWith('planner-') && name !== CACHE) await caches.delete(name);
@@ -19,19 +29,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 })()));
 
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // leave other websites alone
-  const page = e.request.mode === 'navigate';
-  const name = url.origin + url.pathname;      // never store anything after ? or #
-  const fresh = fetch(page ? name : e.request, { cache: 'no-cache' }).then(async r => {
-    if (r.ok) await (await caches.open(CACHE)).put(name, r.clone());
-    return r;
-  });
-  e.waitUntil(fresh.catch(() => {}));
-  const saved = async () => {
-    const c = await caches.open(CACHE), hit = await c.match(name) || (page && await c.match('./'));
-    return hit || fresh;
-  };
-  const slow = new Promise(done => setTimeout(done, 3000)).then(saved);
-  e.respondWith(Promise.race([fresh, slow]).catch(saved));
+  const url = new URL(e.request.url), name = url.origin + url.pathname, page = e.request.mode === 'navigate';
+  if (e.request.method !== 'GET' || !(KNOWN.has(name) || name === HOME)) return;      // everything else goes straight to the internet
+  e.respondWith((async () => await (await caches.open(CACHE)).match(page ? HOME : name) || fetch(e.request))());
 });

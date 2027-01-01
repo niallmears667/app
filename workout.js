@@ -1,20 +1,29 @@
-// ---------- WORKOUT LOG AND PROGRESS ----------
-// A workout looks like { date, start, end, sets: [{ x: exercise id, kg, reps }] }. No "end" means it's still going.
-// An exercise looks like { name, body }. body: true means bodyweight, so only reps are logged
-const STARTERS = [['Bench press'], ['Squat'], ['Deadlift'], ['Overhead press'], ['Barbell row'], ['Lat pulldown'], ['Leg press'], ['Dumbbell curl'], ['Incline dumbbell press'],
-  ['Seated cable row'], ['Triceps pushdown'], ['Lateral raise'], ['Leg curl'], ['Leg extension'], ['Calf raise'],
-  ['Press-up', true], ['Pull-up', true], ['Chin-up', true], ['Dip', true], ['Sit-up', true]];
+// ---------- WORKOUT LOG AND PROGRESS. v2.00 ----------
+// A workout looks like { date, start, end, parts: ['Chest'], sets: [{ x: exercise id, kg, reps }] }. No "end" means it's still going.
+// An exercise looks like { name, part, body }. body: true means bodyweight, so only reps are logged
+const PARTS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
+// Suggestions. A * marks a bodyweight exercise
+const STARTERS = Object.entries({
+  Chest: 'Bench press, Incline dumbbell press, Chest fly, Chest press machine, Press-up*, Dip*',
+  Back: 'Deadlift, Lat pulldown, Seated cable row, Barbell row, Dumbbell row, Pull-up*, Chin-up*',
+  Shoulders: 'Overhead press, Dumbbell shoulder press, Lateral raise, Face pull, Rear delt fly',
+  Arms: 'Dumbbell curl, Hammer curl, Barbell curl, Triceps pushdown, Skull crusher',
+  Legs: 'Squat, Leg press, Romanian deadlift, Leg curl, Leg extension, Calf raise, Lunge, Bodyweight squat*',
+  Core: 'Cable crunch, Sit-up*, Hanging leg raise*, Russian twist*'
+}).flatMap(([part, names]) => names.split(', ').map(n => ({ name: n.replace('*', ''), part, body: n.endsWith('*') })));
+const partOf = x => x.part || STARTERS.find(y => low(y.name) === low(x.name))?.part || 'Other';
 const round2 = n => Math.round(n * 100) / 100;
 const goodWorkout = w => /^\d{4}-\d\d-\d\d$/.test(w.date) && Number.isFinite(w.start) && (w.end === undefined || Number.isFinite(w.end)) && Array.isArray(w.sets)
+  && (w.parts === undefined || (Array.isArray(w.parts) && w.parts.every(p => typeof p === 'string')))
   && w.sets.every(t => t && typeof t.x === 'string' && Number.isFinite(t.reps) && t.reps > 0 && (t.kg === null || t.kg === undefined || (Number.isFinite(t.kg) && t.kg >= 0)));
 // The same name always gets the same id, so an exercise added on two devices is still one exercise
-function exerciseFor(name, body) {
+function exerciseFor(name, body, part) {
   const old = s.exercises.find(x => low(x.name) === low(name));
   if (old) return old;
   let id; for (let n = 0; !id; n++) { const h = hash(entryKey('exercise', { name }) + n); if (!s.exercises.some(x => x.id === h)) id = h; }
-  return { id, name, body: !!body };             // only added to your list once you log a set
+  return { id, name, body: !!body, part: part || partOf({ name }) };      // only added to your list once you log a set
 }
-const exercise = id => s.exercises.find(x => x.id === id) || { id, name: 'Deleted exercise', body: false };
+const exercise = id => s.exercises.find(x => x.id === id) || { id, name: 'Deleted exercise', body: false, part: 'Other' };
 const byStart = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start;
 const worked = k => s.workouts.some(w => w.date === k && w.sets.length);
 const activeWorkout = () => s.workouts.filter(w => !w.end).sort(byStart).at(-1);
@@ -28,15 +37,50 @@ function lastTime(id, w) {
   return old && { date: old.date, sets: setsOf(old, id) };
 }
 
-// ---- The Workout box on the Fitness page ----
-let allWorkouts = false;
+// Exercises for one body part: yours first, most recent at the top, then suggestions. A search looks in every part
+function exerciseList(part, find = '') {
+  const used = new Map();
+  for (const w of [...s.workouts].sort(byStart)) for (const t of w.sets) { used.delete(t.x); used.set(t.x, w); }
+  const mine = [...used.keys()].reverse().map(exercise).concat(s.exercises.filter(x => !used.has(x.id)));
+  const rest = STARTERS.filter(y => !mine.some(x => low(x.name) === low(y.name)));
+  return [...mine, ...rest].filter(x => find ? low(x.name).includes(find) : partOf(x) === part).map(x => {
+    const w = x.id && used.get(x.id), t = w && setsOf(w, x.id).reduce((a, b) => (b.kg || 0) > (a.kg || 0) || (x.body && b.reps > a.reps) ? b : a);
+    return { x, words: (w ? 'Last: ' + setWords(t, x) + ', ' + shortDay(w.date) : x.id ? 'Not logged yet' : 'Suggestion') + (x.body ? ' · bodyweight' : '') };
+  });
+}
+const hasOther = () => s.exercises.some(x => partOf(x) === 'Other');
+function partTabs(box, parts, chosen, pick) {
+  box.replaceChildren(...parts.map(p => { const b = btn('', p, '', () => pick(p)); b.setAttribute('aria-pressed', p === chosen); return b; }));
+}
+
+// ---- The Workout box at the bottom of the Fitness page ----
+let allWorkouts = false, partM = null, progE = null;      // the body part and exercise being looked at
 function drawWorkouts() {
   const w = activeWorkout(), today = key(new Date()), done = s.workouts.filter(x => x.end).sort(byStart).reverse(), shown = allWorkouts ? done : done.slice(0, 3);
   $('workoutGo').textContent = w ? 'Continue workout' : 'Start workout';
   $('workoutNow').textContent = !w ? '' : (w.date === today ? 'In progress: ' : 'Not finished, from ' + shortDay(w.date) + ': ') + plural(w.sets.length, 'set') + ' so far.';
   $('workoutNow').hidden = !w;
+  const recent = [...s.workouts].sort(byStart).at(-1)?.sets.at(-1);
+  if (!partM) { partM = recent ? partOf(exercise(recent.x)) : 'Chest'; if (recent) progE = exercise(recent.x); }
+  partTabs($('partTabs'), hasOther() || partM === 'Other' ? [...PARTS, 'Other'] : PARTS, partM, p => {
+    partM = p; progAt = null;
+    progE = exerciseList(p).find(e => e.x.id && sessions(e.x).length)?.x || null;
+    drawWorkouts();
+  });
+  if (progE) progE = s.exercises.find(x => x.id === progE.id) || (STARTERS.some(y => y.name === progE.name) ? progE : null);
+  $('partList').replaceChildren(...exerciseList(partM).map(({ x, words }) => {
+    const li = el('li'), b = btn('item', x.name, '', () => {
+      progE = x.id ? x : exerciseFor(x.name, x.body, x.part); progAt = null; drawWorkouts();
+      if (innerWidth < 900) $('progTile').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' });
+    });
+    b.setAttribute('aria-pressed', !!progE && low(progE.name) === low(x.name));
+    b.append(el('small', '', words)); li.append(b, el('span', 'chev', '›'));
+    return li;
+  }));
+  $('exAdd').textContent = '+ Add your own ' + (partM === 'Other' ? '' : partM.toLowerCase() + ' ') + 'exercise';
+  $('recentHead').hidden = !done.length;
   $('workoutList').replaceChildren(...shown.map(x => {
-    const li = el('li'), count = new Set(x.sets.map(t => t.x)).size, m = minutes(x), b = btn('item', shortDay(x.date), 'Open workout from ' + shortDay(x.date), () => openWorkout(x));
+    const li = el('li'), count = new Set(x.sets.map(t => t.x)).size, m = minutes(x), b = btn('item', shortDay(x.date) + ' · ' + partsOf(x).join(', '), 'Open workout from ' + shortDay(x.date), () => openWorkout(x));
     b.append(el('small', '', plural(count, 'exercise') + ', ' + plural(x.sets.length, 'set') + (m ? ', ' + m + ' min' : '')));
     li.append(b, el('span', 'chev', '›'));
     return li;
@@ -46,28 +90,62 @@ function drawWorkouts() {
   if ($('gymSheet').open && gymW) drawGym();
   drawProgress();
 }
+// The body parts in a workout: the ones you chose, plus any you went on to do
+const partsOf = w => [...PARTS, 'Other'].filter(p => w.parts?.includes(p) || w.sets.some(t => partOf(exercise(t.x)) === p));
+
+// Adding or changing an exercise
+let exE = null;
+function openExercise(x) {
+  exE = x || null;
+  const logged = x ? s.workouts.reduce((n, w) => n + setsOf(w, x.id).length, 0) : 0;
+  $('exHead').textContent = x ? 'Edit exercise' : 'Add an exercise';
+  $('exName').value = x?.name || '';
+  $('exPart').replaceChildren(...[...PARTS, 'Other'].map(p => { const o = el('option', '', p); o.value = p; return o; }));
+  $('exPart').value = x ? partOf(x) : partM;
+  $('exBody').checked = !!x?.body; $('exBody').disabled = !!logged;
+  $('exHint').textContent = logged ? plural(logged, 'set') + ' logged, so it can’t be deleted or switched between weight and reps.' : '';
+  $('exDelete').hidden = !x || !!logged;
+  $('exProblem').textContent = '';
+  $('exSheet').showModal();
+}
+function saveExercise(e) {
+  e.preventDefault();
+  const name = $('exName').value.trim(), part = $('exPart').value, body = $('exBody').checked;
+  const problem = !name ? 'Give it a name.' : s.exercises.some(y => y !== exE && low(y.name) === low(name)) ? 'You already have an exercise called “' + name + '”.' : '';
+  $('exProblem').textContent = problem;
+  if (problem) return;
+  const x = exE || exerciseFor(name, body, part);
+  Object.assign(x, { name, part, body }); keep(s.exercises, x);
+  partM = part; progE = x; progAt = null;
+  $('exSheet').close(); change();
+}
 
 // ---- Logging, full screen, with everything you tap near the bottom ----
 let gymW = null, gymX = null, editSet = null, picking = false, loggedAt = 0;
+let choosing = false, partG = null, unsaved = false;      // choosing body parts; the tab showing; a workout with nothing logged yet
 function openWorkout(w) {
-  gymW = w; editSet = null;
+  gymW = w; editSet = null; unsaved = !s.workouts.includes(w);
   const lastSet = w.sets.at(-1);
   gymX = lastSet ? exercise(lastSet.x) : null;
-  picking = !gymX;
+  picking = !gymX; choosing = picking && !partsOf(w).length;
+  partG = gymX ? partOf(gymX) : partsOf(w)[0] || null;
   $('pickName').value = ''; $('gymProblem').textContent = ''; $('gymMore').open = false;
   if (gymX) fillFrom(lastSet);
   drawGym();
+  $('toast').hidden = true;
   $('gymSheet').showModal();
   document.activeElement?.blur();                // don't bring the keyboard up straight away
 }
-function startWorkout() {
-  let w = activeWorkout();
-  if (!w) { w = { id: randomId(), n: nextN(), date: key(new Date()), start: Date.now(), sets: [] }; s.workouts.push(w); change(); }
-  openWorkout(w);
+// Nothing is saved until you log your first set, so opening this by accident leaves nothing behind
+const newWorkout = parts => ({ id: randomId(), n: nextN(), date: key(new Date()), start: Date.now(), parts, sets: [] });
+function startWorkout() { openWorkout(activeWorkout() || newWorkout([])); }
+function logNow(x) {
+  const w = activeWorkout() || newWorkout([partOf(x)]);
+  openWorkout(w); chooseExercise(x);
 }
 function fillFrom(t) { if (t) { $('setKg').value = t.kg ?? ''; $('setReps').value = t.reps; } }
 function chooseExercise(x) {
-  gymX = x; picking = false; editSet = null; $('pickName').value = ''; $('pickBody').checked = false; $('gymProblem').textContent = '';
+  gymX = x; picking = choosing = false; partG = partOf(x); editSet = null; $('pickName').value = ''; $('pickBody').checked = false; $('gymProblem').textContent = '';
   const now = setsOf(gymW, x.id).at(-1), before = lastTime(x.id, gymW)?.sets[0];
   $('setKg').value = ''; $('setReps').value = '';
   fillFrom(now || before);
@@ -76,15 +154,18 @@ function chooseExercise(x) {
 }
 function drawGym() {
   const w = gymW, x = gymX;
-  if (!s.workouts.includes(w)) { $('gymSheet').close(); return; }       // deleted on another device
+  if (!unsaved && !s.workouts.includes(w)) { $('gymSheet').close(); return; }       // deleted on another device
   const live = !w.end;
   $('gymTitle').textContent = live ? 'Workout' : shortDay(w.date);
   drawTime();
   $('gymFinish').textContent = live ? 'Finish' : 'Done';
   $('gymLog').hidden = $('gymPad').hidden = picking;
-  $('gymPick').hidden = $('pickForm').hidden = !picking;
+  $('gymPick').hidden = $('pickForm').hidden = !picking || choosing;
+  $('gymParts').hidden = $('partsPad').hidden = !choosing;
+  $('gymMore').hidden = unsaved;
   if (document.activeElement !== $('gymDate')) $('gymDate').value = w.date;
   $('gymDate').max = key(new Date());
+  if (choosing) return drawParts();
   if (picking) return drawPicker();
 
   const ids = [...new Set(w.sets.map(t => t.x))];
@@ -126,22 +207,30 @@ function drawLogButton() {
   const mine = setsOf(gymW, gymX.id);
   $('setLog').textContent = editSet ? 'Save set ' + (mine.indexOf(editSet) + 1) : Date.now() - loggedAt < 1200 ? '✓ Set ' + mine.length + ' logged' : 'Log set ' + (mine.length + 1);
 }
+function drawParts() {
+  const mine = gymW.parts ||= [];
+  $('partChoices').replaceChildren(...PARTS.map(p => {
+    const b = btn('', p, '', () => { if (mine.includes(p)) drop(mine, p); else mine.push(p); if (!unsaved) change(); drawParts(); });
+    b.setAttribute('aria-pressed', mine.includes(p));
+    return b;
+  }));
+  $('partsGo').textContent = mine.length ? 'Next: ' + PARTS.filter(p => mine.includes(p)).join(', ') : 'Skip, show all';
+}
 function drawPicker() {
-  const find = low($('pickName').value), used = new Map();
-  for (const w of [...s.workouts].sort(byStart)) for (const t of w.sets) { used.delete(t.x); used.set(t.x, w.date); }        // most recent last
-  const mine = [...used.keys()].reverse().map(exercise).concat(s.exercises.filter(x => !used.has(x.id)));
-  const rest = STARTERS.filter(([n]) => !mine.some(x => low(x.name) === low(n))).map(([name, body]) => ({ name, body: !!body }));
-  const hit = x => low(x.name).includes(find), rows = [...mine.filter(hit), ...rest.filter(hit)];
-  $('pickList').replaceChildren(...rows.map(x => {
-    const li = el('li'), b = btn('item', x.name, '', () => chooseExercise(x.id ? x : exerciseFor(x.name, x.body)));
-    b.append(el('small', '', (used.has(x.id) ? 'Last done ' + shortDay(used.get(x.id)) : x.id ? 'Yours' : 'Suggestion') + (x.body ? ' · bodyweight' : '')));
+  const find = low($('pickName').value), chosen = partsOf(gymW), tabs = chosen.length ? chosen : hasOther() ? [...PARTS, 'Other'] : PARTS;
+  if (!tabs.includes(partG)) partG = tabs[0];
+  partTabs($('pickParts'), tabs, find ? null : partG, p => { partG = p; $('pickName').value = ''; drawPicker(); $('gymBody').scrollTop = 0; });
+  $('pickParts').append(btn('more', 'Body parts', 'Change body parts', () => { choosing = true; drawGym(); }));
+  const rows = exerciseList(partG, find);
+  $('pickList').replaceChildren(...rows.map(({ x, words }) => {
+    const li = el('li'), b = btn('item', x.name, '', () => chooseExercise(x.id ? x : exerciseFor(x.name, x.body, x.part)));
+    b.append(el('small', '', words));
     li.append(b);
     return li;
   }));
-  if (!rows.length) $('pickList').append(el('li', 'empty', 'No match. Add it below.'));
-  const exact = rows.some(x => low(x.name) === find);
-  $('pickNew').hidden = !find || exact;
-  $('pickAdd').textContent = 'Add “' + $('pickName').value.trim() + '”';
+  if (!rows.length) $('pickList').append(el('li', 'empty', find ? 'No match. Add it below.' : 'Nothing here yet. Add your own below.'));
+  $('pickNew').hidden = !find || rows.some(e => low(e.x.name) === find);
+  $('pickAdd').textContent = 'Add “' + $('pickName').value.trim() + '” to ' + partG;
   $('pickBack').hidden = !gymX;
 }
 function logSet() {
@@ -159,7 +248,7 @@ function addSets(list) {
   keep(s.exercises, gymX);
   const day = s.days[gymW.date]; if (day?.noGym) delete day.noGym;       // logging a set means you went
   const added = list.map(t => ({ id: randomId(), n: nextN(), x: gymX.id, kg: t.kg ?? null, reps: t.reps }));
-  gymW.sets.push(...added);
+  gymW.sets.push(...added); unsaved = false;
   return added;
 }
 function removeSet(t) {
@@ -201,20 +290,15 @@ function sessions(x) {
   }
   return [...days.values()];
 }
-let progX = null, progM = 'top', progAt = null;     // the exercise, measure and point being looked at
+let progM = 'top', progAt = null;     // the measure and point being looked at
 function drawProgress() {
-  const last = new Map();
-  for (const w of [...s.workouts].sort(byStart)) for (const t of w.sets) { last.delete(t.x); last.set(t.x, 1); }
-  const ids = [...last.keys()];
-  $('progNone').hidden = !!ids.length; $('progBody').hidden = !ids.length;
-  if (!ids.length) return;
-  if (!ids.includes(progX)) { progX = ids.at(-1); progAt = null; }
-  const x = exercise(progX), rows = sessions(x), measures = measuresFor(x);
+  const x = progE, rows = x ? sessions(x) : [], measures = measuresFor(x || {});
+  $('progName').textContent = x ? x.name : 'Progress';
+  $('progLog').hidden = !x; $('progEdit').hidden = !x || !s.exercises.includes(x);
+  $('progNone').hidden = !!rows.length; $('progBody').hidden = !rows.length;
+  $('progNone').textContent = x ? 'Nothing logged yet. Your chart and personal bests will appear here.' : 'Tap an exercise to see its progress or log it.';
+  if (!rows.length) return;
   if (!measures.includes(progM)) progM = measures[0];
-  if (document.activeElement !== $('progPick')) {
-    $('progPick').replaceChildren(...ids.map(exercise).sort((a, b) => a.name.localeCompare(b.name)).map(e => { const o = el('option', '', e.name); o.value = e.id; return o; }));
-    $('progPick').value = progX;
-  }
   $('progKinds').replaceChildren(...measures.map(m => { const b = btn('', MEASURES[m][0], '', () => { progM = m; drawProgress(); }); b.setAttribute('aria-pressed', m === progM); return b; }));
   lineChart($('progChart'), rows.map(r => ({ date: r.date, value: r[progM] })), MEASURES[progM][1], x.name + ', ' + MEASURES[progM][0]);
 
@@ -273,16 +357,17 @@ function lineChart(box, points, show, name) {
 function workoutButtons() {
   $('workoutGo').onclick = startWorkout;
   $('workoutAll').onclick = () => { allWorkouts = !allWorkouts; drawWorkouts(); };
-  $('gymBack').onclick = () => { if (!gymW.sets.length) finishWorkout(); else $('gymSheet').close(); };      // a workout that's going stays going
+  $('gymBack').onclick = () => { if (choosing && (gymX || partsOf(gymW).length && !unsaved)) { choosing = false; return drawGym(); } if (!gymW.sets.length) finishWorkout(); else $('gymSheet').close(); };      // a workout that's going stays going
   $('gymFinish').onclick = finishWorkout;
-  $('gymSwap').onclick = () => { picking = true; editSet = null; drawGym(); $('gymBody').scrollTop = 0; };
+  $('partsGo').onclick = () => { choosing = false; picking = true; partG = partsOf(gymW)[0] || 'Chest'; drawGym(); $('gymBody').scrollTop = 0; };
+  $('gymSwap').onclick = () => { picking = true; partG = partOf(gymX); editSet = null; drawGym(); $('gymBody').scrollTop = 0; };
   $('pickBack').onclick = () => { picking = false; drawGym(); };
   $('pickName').oninput = drawPicker;
   $('pickForm').onsubmit = e => {
     e.preventDefault();
     const name = $('pickName').value.trim(); if (!name) return;
-    const starter = STARTERS.find(([n]) => low(n) === low(name));
-    chooseExercise(exerciseFor(starter ? starter[0] : name, starter ? starter[1] : $('pickBody').checked));
+    const known = STARTERS.find(y => low(y.name) === low(name));
+    chooseExercise(known ? exerciseFor(known.name, known.body, known.part) : exerciseFor(name, $('pickBody').checked, partG));
   };
   $('kgLess').onclick = () => nudge($('setKg'), -2.5); $('kgMore').onclick = () => nudge($('setKg'), 2.5);
   $('repsLess').onclick = () => nudge($('setReps'), -1); $('repsMore').onclick = () => nudge($('setReps'), 1);
@@ -296,13 +381,12 @@ function workoutButtons() {
   };
   $('gymDate').onchange = e => { if (e.target.value && e.target.value <= key(new Date())) { gymW.date = e.target.value; change(); } else e.target.value = gymW.date; };
   $('gymDelete').onclick = () => { if (confirm('Delete this whole workout?')) { drop(s.workouts, gymW); $('gymSheet').close(); change(); } };
-  $('progPick').onchange = e => { progX = e.target.value; progAt = null; e.target.blur(); drawProgress(); };
-  $('progRename').onclick = () => {
-    const x = exercise(progX), name = prompt('New name for “' + x.name + '”', x.name)?.trim();
-    if (!name || name === x.name || !s.exercises.includes(x)) return;
-    if (s.exercises.some(y => y !== x && low(y.name) === low(name))) return toast('You already have an exercise called “' + name + '”.');
-    x.name = name; change();
-  };
+  $('progLog').onclick = () => logNow(progE);
+  $('progEdit').onclick = () => openExercise(progE);
+  $('exAdd').onclick = () => openExercise();
+  $('exForm').onsubmit = saveExercise;
+  $('exCancel').onclick = () => $('exSheet').close();
+  $('exDelete').onclick = () => { drop(s.exercises, exE); progE = null; $('exSheet').close(); change(); };
   addEventListener('resize', () => { if (tab === 'fitness') drawProgress(); });
   setInterval(() => { if ($('gymSheet').open && !document.hidden) drawTime(); }, 3e4);      // keeps the minutes up to date
 }
