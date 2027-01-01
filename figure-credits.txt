@@ -6,4 +6,5 @@ Adapted from BodyParts3D, (c) The Database Center for Life Science licensed unde
 
 Source: https://github.com/robin38n/human-muscle-rig (release 1.2.0, the lighter male figure)
 Changed for this app: the skeleton and movements were removed, its parts were grouped into 18 muscles,
+the muscles and proportions were made bigger, hair, ears, a nose and a drawn face were added,
 and it was repacked into a smaller file.

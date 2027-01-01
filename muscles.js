@@ -1,4 +1,4 @@
-// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.20 ----------
+// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.21 ----------
 // The order matters: it matches the muscle numbers inside figure.bin. "turn" is the side a muscle is best seen from
 const FRONT = 0, BACK = Math.PI;
 const MUSCLES = [
@@ -149,13 +149,23 @@ const readChosen = () => ({ main: MUSCLES.filter(m => chosenM[m.id] === 'main').
 // Drawn with WebGL, which is built into the browser. Each point of the figure knows its muscle's number (1 to 18)
 const figure = (() => {
   let gl, prog, pickProg, count = 0, data = null, state = '', levels = MUSCLES.map(() => 0), chosen = -1, angle = 0, tilt = 0, frame = 0, goal = null, spin = 0, box, last = 0, failed = 0;
-  const VERT = `attribute vec4 a; attribute vec4 n; uniform mat3 r; uniform vec2 s; uniform float lv[21]; uniform float pick; varying vec3 v; varying vec4 c;
-    void main(){ vec3 p = r * (a.xyz / 30000.0); gl_Position = vec4(p.x*s.x, p.y*s.y, -p.z*.5, 1.0); v = r * n.xyz; int g = int(a.w + .5); c = vec4(lv[g], n.w / 127.0, a.w, pick); }`;
-  const FRAG = `precision mediump float; varying vec3 v; varying vec4 c; uniform vec3 base, glow, plain; uniform float sel;
+  // Numbers above 18: 19 tendons, neck and shins, 20 hands and feet, 21 head, 22 hair
+  const VERT = `attribute vec4 a; attribute vec4 n; uniform mat3 r; uniform vec2 s; uniform float lv[23]; uniform float pick; varying vec3 v, m; varying vec4 c;
+    void main(){ m = a.xyz / 30000.0; vec3 p = r * m; gl_Position = vec4(p.x*s.x, p.y*s.y, -p.z*.5, 1.0); v = r * n.xyz; int g = int(a.w + .5); c = vec4(lv[g], n.w / 127.0, a.w, pick); }`;
+  const FRAG = `precision highp float; varying vec3 v, m; varying vec4 c; uniform vec3 base, glow, skin, hair; uniform float sel;
+    float spot(vec2 p, vec2 r){ return 1.0 - smoothstep(.8, 1.15, length(p / r)); }
     void main(){ float g = floor(c.z + .5); if (c.w > .5) { gl_FragColor = vec4(g / 255.0, 0.0, 0.0, 1.0); return; }
-      vec3 n = normalize(v); float l = .32 + .62 * max(dot(n, normalize(vec3(-.35,.5,.8))), 0.0) + .16 * max(dot(n, normalize(vec3(.8,.1,.4))), 0.0); float rim = pow(1.0 - max(n.z, 0.0), 2.5);
-      float k = c.x; vec3 col = g > 18.5 ? plain * (g > 19.5 ? 1.0 : .8) : mix(base, glow, k); float ao = .35 + .65 * c.y;
-      col = col * l * ao * (1.0 + .25 * k) + glow * rim * .22 + glow * k * k * .12;
+      vec3 n = normalize(v); float k = c.x, key = max(dot(n, normalize(vec3(-.4,.55,.75))), 0.0), fill = max(dot(n, normalize(vec3(.8,.1,.5))), 0.0), rim = pow(1.0 - max(n.z, 0.0), 2.5);
+      float l = .46 + .52 * key + .16 * fill; vec3 col = g > 21.5 ? hair : g > 19.5 ? skin : mix(base, glow, k);
+      if (g > 20.5 && g < 21.5) {          // a simple, friendly face
+        vec3 f = (m - vec3(0.0, .8562, -.0268)) / vec3(.0933, .1248, .1243); float front = smoothstep(.3, .5, f.z); vec2 e = vec2(abs(f.x), f.y);
+        float smile = (1.0 - smoothstep(.022, .045, abs(e.y + .56 - e.x * e.x * .9))) * (1.0 - smoothstep(.27, .33, e.x));
+        float brow = (1.0 - smoothstep(.025, .05, abs(e.y - .235 + (e.x - .36) * (e.x - .36) * 1.3))) * (1.0 - smoothstep(.15, .2, abs(e.x - .36)));
+        col = mix(col, vec3(1.0, .55, .5) * (.5 + .5 * skin), front * .22 * spot(e - vec2(.52, -.30), vec2(.2, .13)));
+        col = mix(col, hair * .55, front * clamp(smile + brow, 0.0, 1.0));
+        col = mix(col, vec3(.06, .08, .08), front * spot(e - vec2(.35, .04), vec2(.085, .085)));
+        col = mix(col, vec3(1.0), front * spot(e - vec2(.38, .075), vec2(.028, .024))); }
+      float ao = .58 + .42 * c.y; col = col * l * ao * (1.0 + .2 * k) + glow * rim * .16 + glow * k * k * .1 + vec3(.10) * pow(key, 14.0);
       if (abs(g - sel) < .5) { float line = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 9.0)); col = mix(col, vec3(1.0), .3 + .35 * line); }
       gl_FragColor = vec4(col, 1.0); }`;
   const shader = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(x)); return x; };
@@ -184,11 +194,11 @@ const figure = (() => {
   const colour = (h, sat, l) => { sat /= 100; l /= 100; const f = n => { const k = (n + h / 30) % 12; return l - sat * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
   function paint(pick) {
     const w = box.width, h = box.height, at = name => gl.getUniformLocation(prog, name), css = getComputedStyle(document.documentElement), H = +css.getPropertyValue('--h'), S = +css.getPropertyValue('--sat');
-    const ca = Math.cos(angle), sa = Math.sin(angle), ct = Math.cos(tilt), st = Math.sin(tilt), fit = Math.min(.96, w / h / .42 * .96);
+    const ca = Math.cos(angle), sa = Math.sin(angle), ct = Math.cos(tilt), st = Math.sin(tilt), fit = Math.min(.96, w / h / .44 * .96);
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix3fv(at('r'), false, [ca, st * sa, -ct * sa, 0, ct, st, sa, -st * ca, ct * ca]);
-    gl.uniform2f(at('s'), fit * h / w, fit); gl.uniform1fv(at('lv'), [0, ...levels.map(v => v ? .3 + .7 * v : 0), 0, 0]); gl.uniform1f(at('pick'), pick ? 1 : 0); gl.uniform1f(at('sel'), chosen < 0 ? -9 : chosen + 1);
-    gl.uniform3fv(at('base'), colour(H, 16 * S, 46)); gl.uniform3fv(at('glow'), colour(H, 100 * S, 66)); gl.uniform3fv(at('plain'), colour(H, 8 * S, 34));
+    gl.uniform2f(at('s'), fit * h / w, fit); gl.uniform1fv(at('lv'), [0, ...levels.map(v => v ? .35 + .65 * v : 0), 0, 0, 0, 0]); gl.uniform1f(at('pick'), pick ? 1 : 0); gl.uniform1f(at('sel'), chosen < 0 ? -9 : chosen + 1);
+    gl.uniform3fv(at('base'), colour(H, 14 * S, 44)); gl.uniform3fv(at('glow'), colour(H, 100 * S, 70)); gl.uniform3fv(at('skin'), colour(28, 30, 74)); gl.uniform3fv(at('hair'), colour(24, 30, 24));
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
   function draw() {

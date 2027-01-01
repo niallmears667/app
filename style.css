@@ -3,7 +3,7 @@
    The palette button in the app changes these four numbers. */
 :root{
   color-scheme:dark;
-  --version:"v2.20";
+  --version:"v2.21";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
