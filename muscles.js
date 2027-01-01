@@ -1,4 +1,4 @@
-// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.22 ----------
+// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.23 ----------
 // The order matters: it matches the muscle numbers inside figure.bin. "turn" is the side a muscle is best seen from
 const FRONT = 0, BACK = Math.PI;
 const MUSCLES = [
@@ -85,9 +85,11 @@ function drawMuscles() {
   $('unset').hidden = !unset.length;
   $('unset').replaceChildren(...(unset.length ? [el('p', '', plural(unset.length, 'exercise') + (unset.length === 1 ? ' has' : ' have') + ' no muscles set, so ' + (unset.length === 1 ? 'it isn’t' : 'they aren’t') + ' counted:'), ...unset.map(x => btn('', 'Set ' + x.name, '', () => openExercise(x)))] : []));
   drawMuscle(sets);
+  if (tab !== 'fitness') return;        // Today is using the figure
+  figure.place($('bigStage'));
   figure.show(MUSCLES.map(m => Math.min(1, sets[m.id] / full)), MUSCLES.findIndex(m => m.id === muscleE));
 }
-// The small summary on Today: this week, from the front and the back
+// The small summary on Today: this week. It borrows the same 3D figure, so it spins here too
 function drawMini() {
   if (tab !== 'today') return;
   const sets = muscleSets('week'), week = s.workouts.filter(w => w.sets.length && inRange(w.date, 'week')), top = MUSCLES.filter(m => sets[m.id]).sort((a, b) => sets[b.id] - sets[a.id]);
@@ -98,7 +100,9 @@ function drawMini() {
     row('Most worked', top.length ? top.slice(0, 3).map(m => m.name + ' ' + numText(sets[m.id])).join(', ') : '–'),
     row('Muscles worked', top.length + ' of ' + MUSCLES.length),
     row('Strength, last 4 weeks', text, kind));
-  $('miniFigure').hidden = !figure.snapshot($('miniCanvas'), MUSCLES.map(m => Math.min(1, sets[m.id] / RANGES.week[1])));
+  figure.place($('miniStage'));
+  figure.show(MUSCLES.map(m => Math.min(1, sets[m.id] / RANGES.week[1])), -1);
+  $('miniStage').hidden = !figure.works();
 }
 function openMuscles() { fitView = 'muscles'; range = 'week'; showTab('fitness'); }
 
@@ -227,7 +231,7 @@ const figure = (() => {
     frame = requestAnimationFrame(now => {
       frame = 0;
       const step = Math.min(now - last, 100) / 1000; last = now;       // seconds since the last picture, so every device turns at the same speed
-      const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
+      const d = 2, w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
       if (!w || !h || gl.isContextLost()) return;
       if (box.width !== w || box.height !== h) { box.width = w; box.height = h; }
       let more = false;
@@ -237,20 +241,6 @@ const figure = (() => {
       box.dataset.angle = ((angle % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)).toFixed(2);
       if (more) draw();
     });
-  }
-  // A still picture of the front and back, copied on to another canvas. It's drawn large and shrunk, so thin lines stay smooth. Returns false if there's nothing to show
-  let taken = '';
-  function snapshot(to, lv) {
-    start();
-    if (state === 'none' || (!state && failed)) return false;
-    const d = 3, css = getComputedStyle(document.documentElement), h = Math.round(210 * d), w = Math.round(94 * d), now = [lv, d, css.getPropertyValue('--h'), css.getPropertyValue('--sat')].join();
-    if (state !== 'ready' || gl.isContextLost() || now === taken) return true;
-    const was = [levels, chosen, angle, tilt];
-    to.width = w * 2; to.height = h; box.width = w; box.height = h;
-    [FRONT, BACK].forEach((a, i) => { levels = lv; chosen = -1; angle = a; tilt = 0; paint(false); to.getContext('2d').drawImage(box, i * w, 0); });
-    [levels, chosen, angle, tilt] = was; taken = now;
-    draw();
-    return true;
   }
   // Which muscle is under this point? The figure is drawn once in "number colours" and read back. Nearby points are tried too, for fingers
   function muscleAt(x, y) {
@@ -284,7 +274,8 @@ const figure = (() => {
       const was = down; down = null;
       if (was.moved) { if (calm.matches || performance.now() - was.at > 60) spin = 0; draw(); return; }
       const b = box.getBoundingClientRect(), id = muscleAt(e.clientX - b.left, e.clientY - b.top);
-      if (id) pickMuscle(id); else if (id === null) pickMuscle(null);
+      if (tab === 'today') { if (id) { muscleE = id; openMuscles(); } }        // on Today, a tap opens that muscle in full
+      else if (id) pickMuscle(id); else if (id === null) pickMuscle(null);
     };
     box.onpointercancel = () => { down = null; spin = 0; };
     box.onkeydown = e => { const by = { ArrowLeft: -.35, ArrowRight: .35 }[e.key]; if (by) { e.preventDefault(); goal = { a: (goal ? goal.a : angle) + by, t: tilt }; draw(); } };
@@ -292,13 +283,13 @@ const figure = (() => {
     box.addEventListener('webglcontextrestored', () => { try { build(); state = 'ready'; draw(); } catch (e) { state = ''; } });
     addEventListener('resize', draw);
   }
-  return { listen, muscleAt, snapshot, redraw: () => draw(), turn: a => { spin = 0; goal = { a: near(a), t: 0 }; draw(); }, show: (l, c) => { levels = l; chosen = c; start(); draw(); } };
+  return { listen, muscleAt, redraw: () => draw(), works: () => state !== 'none' && !(state === '' && failed), place: to => { if ($('figure').parentNode !== to) to.prepend($('figure')); }, turn: a => { spin = 0; goal = { a: near(a), t: 0 }; draw(); }, show: (l, c) => { levels = l; chosen = c; start(); draw(); } };
 })();
 
 function muscleButtons() {
   figure.listen();
   for (const b of $('fitTabs').children) b.onclick = () => { fitView = b.dataset.view; render(); };
-  $('miniOpen').onclick = $('miniFigure').onclick = openMuscles;
+  $('miniOpen').onclick = openMuscles;
   for (const b of $('ranges').children) b.onclick = () => { range = b.dataset.range; drawMuscles(); };
   $('turnFront').onclick = () => figure.turn(FRONT);
   $('turnBack').onclick = () => figure.turn(BACK);

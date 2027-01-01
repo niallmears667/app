@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#04140d">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.22">
+<meta name="planner-version" content="v2.23">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -57,7 +57,7 @@
     <section style="order:4" class="tile deep full" id="miniTile">
       <h2>Muscles this week <button class="add" id="miniOpen">Open</button></h2>
       <div class="mini">
-        <button id="miniFigure" aria-label="Open the Muscles tab"><canvas id="miniCanvas" aria-hidden="true"></canvas></button>
+        <div id="miniStage"></div>
         <dl id="miniStats"></dl>
       </div>
     </section>
@@ -176,7 +176,7 @@
       <div id="ranges" role="group" aria-label="Time"><button data-range="today">Today</button><button data-range="week">This week</button><button data-range="month">This month</button></div>
       <div class="bodyGrid">
         <div>
-          <div class="stage"><canvas id="figure" tabindex="0" role="img" aria-label="3D figure of your muscles. Drag or use the left and right arrow keys to spin it. Every muscle can also be chosen by name."></canvas><p id="figureNote" role="status"></p></div>
+          <div class="stage" id="bigStage"><canvas id="figure" tabindex="0" role="img" aria-label="3D figure of your muscles. Drag or use the left and right arrow keys to spin it. Every muscle can also be chosen by name."></canvas><p id="figureNote" role="status"></p></div>
           <div class="row"><button id="turnFront" class="grow">Front</button><button id="turnBack" class="grow">Back</button><button id="turnReset" class="grow">Reset</button></div>
           <div class="scale" aria-hidden="true"><span>0</span><i></i><span id="scaleTop"></span></div>
         </div>

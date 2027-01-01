@@ -1,4 +1,4 @@
-const VERSION = 'v2.22';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.23';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1106,6 +1106,7 @@ function render() {
   };
   $('todayCount').textContent = plural(eventsOn(key(now)).length, 'event') + ', ' + plural(todaysTodos().filter(t => !t.done).length, 'to-do') + ' left today.';
   drawJoke();
+  document.querySelector('header').classList.toggle('bare', tab === 'today');      // no greeting on Today, so everything sits higher
   $('date').hidden = tab === 'today';      // Today shows the date in its own tile
   $('date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   [$('head1').textContent, $('head2').textContent] = heads[tab];
@@ -1138,14 +1139,14 @@ const release = () => document.querySelectorAll('.press').forEach(t => t.classLi
 // Tiles shrink by 3%, but tall ones by only a few pixels, so a button can't slide out from under your finger
 const squash = tile => Math.min(.03, 6 / tile.offsetHeight);
 document.addEventListener('pointerdown', e => {
-  const tile = !e.target.closest('#calendar') && e.target.closest('.tile');
+  const tile = !e.target.closest('#calendar, #figure') && e.target.closest('.tile');
   if (tile) { tile.style.setProperty('--press', 1 - squash(tile)); tile.classList.add('press'); }
 });
 for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, release);
 // Capture phase (true): runs before a button redraws its list and disappears
 document.addEventListener('click', e => {
   const tile = e.target.closest('.tile');
-  if (!tile || e.target.closest('#calendar') || calm.matches || !e.detail) return;   // e.detail is 0 for keyboard "clicks"
+  if (!tile || e.target.closest('#calendar, #figure') || calm.matches || !e.detail) return;   // e.detail is 0 for keyboard "clicks"
   const box = tile.getBoundingClientRect(), r = el('span', 'ripple');
   r.style.left = e.clientX - box.left + 'px';
   r.style.top = e.clientY - box.top + 'px';

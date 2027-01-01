@@ -3,7 +3,7 @@
    The palette button in the app changes these four numbers. */
 :root{
   color-scheme:dark;
-  --version:"v2.22";
+  --version:"v2.23";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --money-in:#199e70; --money-out:#d95926;   /* checked for colour-blind readers */
@@ -205,9 +205,11 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 #jokeText p+p{margin-top:4px;font-weight:600;color:var(--glow)}
 #jokeProblem{margin:0}#jokeProblem:empty{display:none}
 #jokeAgain{margin:8px 0 0}
-#joke .from{margin-top:6px;font-size:.75rem}#joke a{color:inherit}
+#joke .from{position:absolute;right:16px;bottom:7px;margin:0;font-size:.62rem;opacity:.8}#joke{padding-bottom:8px}
+/* Today has no greeting: the colour button sits in the corner of the day box */
+header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{position:absolute;padding:0;margin:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}header.bare #colours{z-index:2;top:calc(env(safe-area-inset-top) + 22px);margin-right:10px}#joke a{color:inherit}
 #todayCount{margin:0 0 8px}
-@media(min-width:760px){#dayBox{flex-direction:row;align-items:center;gap:32px}#dayBox>:first-child{flex:none;min-width:200px}#joke{flex:1;min-width:0;padding-left:32px;border-left:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.25)}}
+@media(min-width:760px){#dayBox{padding-right:72px;flex-direction:row;align-items:center;gap:32px}#dayBox>:first-child{flex:none;min-width:200px}#joke{flex:1;min-width:0;padding-left:32px;border-left:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.25)}}
 
 /* Weather */
 .sky{width:28px;height:28px;flex:none;fill:none;stroke:var(--glow);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -302,9 +304,9 @@ select{font:inherit;font-size:1rem;color:var(--ink);min-height:44px;padding:0 12
 @media(min-width:900px){.bodyGrid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}.stage{height:min(calc(100vh - 330px),680px);min-height:380px}#fitTabs{max-width:360px}}
 
 /* The small summary on Today */
-.mini{display:flex;align-items:center;gap:14px}#miniFigure{flex:none;border:0;background:none;padding:0;box-shadow:none}#miniCanvas{display:block;width:150px;height:168px}
+.mini{display:flex;align-items:center;gap:14px}#miniStage{flex:none;width:150px;height:250px}
 #miniStats{flex:1;min-width:0;margin:0;display:grid;gap:10px}#miniStats dt{font-size:.8rem;color:var(--soft)}#miniStats dd{margin:0;font-weight:600;font-size:.95rem;overflow-wrap:anywhere}
-@media(min-width:900px){#miniCanvas{width:188px;height:210px}.mini{gap:28px}}@media(max-width:359px){#miniCanvas{width:120px;height:134px}}
+@media(min-width:900px){#miniStage{width:230px;height:290px}.mini{gap:28px}}@media(max-width:359px){#miniStage{width:118px;height:210px}}
 
 /* Progress */
 #progKinds{display:flex;gap:6px;margin:10px 0}#progKinds button{flex:1;padding:4px 6px;font-size:.85rem;line-height:1.15}
