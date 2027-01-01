@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.61">
+<meta name="planner-version" content="v2.70">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -163,15 +163,7 @@
       <h2>Steps, last 14 days</h2>
       <div id="stepsChart"></div>
     </section>
-    <section style="order:9" class="tile deep full" id="bodyTile">
-      <h2>Body <button class="add" id="bodyAdd">+ Add</button></h2>
-      <div id="bodyStats" role="group" aria-label="Which chart to show"></div>
-      <div id="bodyRanges" role="group" aria-label="How far back"></div>
-      <div id="bodyChart"></div>
-      <button id="bodyHealth" class="primary">Paste from Health</button>
-      <details id="bodyMore"><summary>All readings</summary><ul id="bodyList"></ul><button id="bodyEvery"></button></details>
-    </section>
-    <section style="order:10" class="tile deep full" id="sleepChartTile">
+    <section style="order:9" class="tile deep full" id="sleepChartTile">
       <h2>Sleep, last 14 days</h2>
       <div id="sleepChart"></div>
     </section>
@@ -462,29 +454,6 @@
   </form>
 </dialog>
 
-<!-- Adding or editing a body reading -->
-<dialog id="bodySheet" aria-labelledby="bodyHead">
-  <form id="bodyForm">
-    <h2 id="bodyHead"></h2>
-    <div class="pair"><label>Date<input id="bodyDate" type="date"></label><label>Time<input id="bodyTime" type="time"></label></div>
-    <label>Weight (kg)<input id="body_kg" type="number" step="any" min="0" inputmode="decimal" placeholder="–"></label>
-    <div class="pair"><label>BMI<input id="body_bmi" type="number" step="any" min="0" inputmode="decimal" placeholder="–"></label><label>Body fat (%)<input id="body_fat" type="number" step="any" min="0" inputmode="decimal" placeholder="–"></label></div>
-    <p>Leave anything you don’t know empty.</p>
-    <p id="bodyProblem" class="problem" role="alert"></p>
-    <div class="row"><button type="button" id="bodyDelete">Delete</button><button type="button" id="bodyCancel">Cancel</button><button class="primary grow">Save</button></div>
-  </form>
-</dialog>
-
-<!-- Pasting from the Health shortcut by hand, if the button can't read what was copied -->
-<dialog id="bodyPaste" aria-labelledby="pasteHead">
-  <form id="pasteForm">
-    <h2 id="pasteHead">Paste from Health</h2>
-    <p id="pasteProblem" class="problem" role="alert"></p>
-    <label>What the shortcut copied<textarea id="pasteText" rows="7" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></label>
-    <div class="row"><button type="button" id="pasteCancel">Cancel</button><button class="primary grow">Import</button></div>
-  </form>
-</dialog>
-
 <!-- Colour picker -->
 <dialog id="colourSheet" aria-labelledby="colourTitle">
   <h2 id="colourTitle">Theme</h2>
@@ -520,7 +489,6 @@
 <script src="sync.js"></script>
 <script src="workout.js"></script>
 <script src="muscles.js"></script>
-<script src="body.js"></script>
 <script src="calendar.js"></script>
 <script src="app.js"></script>
 <script src="check.js"></script>

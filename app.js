@@ -1,4 +1,4 @@
-const VERSION = 'v2.61';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.70';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1115,7 +1115,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawBody(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1147,7 +1147,7 @@ let tab = fromUrl();
 function showTab(name) {
   document.activeElement?.blur();    // finish any half-typed number so it gets saved
   tab = name;
-  moneyAt = bodyAt = null;
+  moneyAt = null;
   fitDay = null;                     // Fitness always opens on today
   quarter = null;                    // and 2027 on the current quarter
   for (const n of TABS) $('view-' + n).hidden = n !== name;
@@ -1388,7 +1388,7 @@ $('restoreFile').onchange = async e => {
   let data;
   try { data = readBackup(await file.text()); } catch (err) { toast('That isn’t a planner backup. Nothing was changed.'); }
   e.target.value = '';
-  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ', ' + plural(data.quarterGoals.length, 'quarterly goal') + ', ' + plural(data.workouts.length, 'workout') + ' and ' + plural(data.body.filter(b => !b.off).length, 'body reading') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
+  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ', ' + plural(data.quarterGoals.length, 'quarterly goal') + ' and ' + plural(data.workouts.length, 'workout') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
   const before = s;
   const use = d => { if (linked()) nameOld(d, knownHere()); s = d; change(); };
   use(data);
@@ -1512,7 +1512,7 @@ function toast(text, undo) {
   }
   if (!ref) startStore();
   $('status').textContent = note;
-  syncButtons(); workoutButtons(); muscleButtons(); bodyButtons(); connectionButtons();
+  syncButtons(); workoutButtons(); muscleButtons(); connectionButtons();
   document.body.classList.remove('wait');
   themeButtons(); applyTheme();
   $('version').textContent = 'Planner ' + VERSION;

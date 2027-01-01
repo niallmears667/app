@@ -1,4 +1,4 @@
-// ---------- WORKOUT LOG AND PROGRESS. v2.61 ----------
+// ---------- WORKOUT LOG AND PROGRESS. v2.70 ----------
 // A workout looks like { date, start, end, parts: ['Chest'], sets: [{ x: exercise id, kg, reps }] }. No "end" means it's still going.
 // An exercise looks like { name, part, body }. body: true means bodyweight, so only reps are logged
 const PARTS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
@@ -321,20 +321,19 @@ function drawProgress() {
   $('progAll').replaceChildren(...[...rows].reverse().map(r => { const li = el('li'); li.append(el('b', '', shortDay(r.date)), el('span', '', r.sets.map(t => setWords(t, x)).join(', '))); return li; }));
 }
 // A line with a dot for each day. Tap or slide along it to read a value
-// "spot" says which point is being read, and what to do when another is chosen
-function lineChart(box, points, show, name, spot = { at: progAt, set: i => { progAt = i; drawProgress(); } }) {
+function lineChart(box, points, show, name) {
   const W = box.clientWidth, H = 170, L = 46, R = 12, T = 10, B = 24;
   if (!W) return;                       // the page isn't showing
-  const at = Math.min(spot.at ?? points.length - 1, points.length - 1), values = points.map(p => p.value);
+  const at = Math.min(progAt ?? points.length - 1, points.length - 1), values = points.map(p => p.value);
   let lo = Math.min(...values), hi = Math.max(...values);
   const spread = hi - lo || hi * .2 || 1, pow = 10 ** Math.floor(Math.log10(spread / 2)), step = [1, 2, 2.5, 5, 10].find(n => n * pow >= spread / 2) * pow;
   lo = Math.max(0, Math.floor(lo / step) * step); hi = Math.ceil(hi / step) * step; if (hi === lo) { hi += step; lo = Math.max(0, lo - step); }
-  const day = p => p.t ?? toDate(p.date).getTime(), t0 = day(points[0]), t1 = day(points.at(-1));
+  const day = p => toDate(p.date).getTime(), t0 = day(points[0]), t1 = day(points.at(-1));
   const X = p => t1 === t0 ? (L + W - R) / 2 : L + 8 + (day(p) - t0) / (t1 - t0) * (W - L - R - 16), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const make = (tag, attrs, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; svg.append(e); return e; };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.setAttribute('tabindex', 0); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', name + '. ' + points.length + (points.length === 1 ? ' reading' : ' readings') + ', latest ' + show(values.at(-1)) + '. Use the arrow keys to read each one.');
+  svg.setAttribute('aria-label', name + '. ' + points.length + ' days, latest ' + show(values.at(-1)) + '. Use the arrow keys to read each day.');
   for (let v = lo; v <= hi + step / 1e3; v += step) { make('line', { class: 'grid', x1: L, x2: W - R, y1: Y(v), y2: Y(v) }); make('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, v >= 10000 ? numText(v / 1000) + 'k' : numText(v)); }
   const label = p => shortDay(p.date, { weekday: undefined });
   if (t1 === t0) make('text', { x: X(points[0]), y: H - 6, 'text-anchor': 'middle' }, label(points[0]));
@@ -346,13 +345,13 @@ function lineChart(box, points, show, name, spot = { at: progAt, set: i => { pro
   read.append(el('small', '', shortDay(points[at].date, { year: points[at].date.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' })));
   const pick = e => {
     const x = e.clientX - svg.getBoundingClientRect().left, i = points.reduce((a, p, j) => Math.abs(X(p) - x) < Math.abs(X(points[a]) - x) ? j : a, 0);
-    if (i !== at) spot.set(i === points.length - 1 ? null : i);
+    if (i !== at) { progAt = i === points.length - 1 ? null : i; drawProgress(); }
   };
   svg.onpointerdown = pick;
   svg.onpointermove = e => { if (e.pointerType === 'mouse' || e.buttons) pick(e); };
   svg.onkeydown = e => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!by) return;
-    e.preventDefault(); const i = Math.max(0, Math.min(points.length - 1, at + by)); spot.set(i === points.length - 1 ? null : i); box.querySelector('svg')?.focus();
+    e.preventDefault(); const i = Math.max(0, Math.min(points.length - 1, at + by)); progAt = i === points.length - 1 ? null : i; drawProgress(); box.querySelector('svg')?.focus();
   };
   box.replaceChildren(read, svg);
 }
