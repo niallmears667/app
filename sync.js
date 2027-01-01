@@ -1,4 +1,4 @@
-// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.52 ----------
+// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.60 ----------
 // Your planner always lives on this device first, so it works offline. Once you sign in:
 //   1. The planner is treated as small records: one per day, to-do, event, goal and so on.
 //   2. Each change goes into a queue ("outbox") on this device, with the time you made it.
@@ -15,9 +15,9 @@ const writeKey = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const linked = () => !!readKey(LINK)?.uid;
 
 // ---- 1. The planner as records ----
-const LISTS = { todo: 'todos', event: 'events', goal: 'goals', habit: 'habits', book: 'books', quarter: 'quarterGoals', exercise: 'exercises', workout: 'workouts' };
+const LISTS = { todo: 'todos', event: 'events', goal: 'goals', habit: 'habits', book: 'books', quarter: 'quarterGoals', exercise: 'exercises', workout: 'workouts', body: 'body' };
 const INSIDE = { quarter: 'log', workout: 'sets' };      // entries that hold a list of their own
-const KINDS = 2;                          // goes up when a new kind of entry is added, so each device looks again for any it skipped
+const KINDS = 3;                          // goes up when a new kind of entry is added, so each device looks again for any it skipped
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 const sameValue = (a, b) => canon(a ?? null) === canon(b ?? null);
 const isBlank = v => v === undefined || v === null || v === '';
@@ -88,7 +88,7 @@ function put(id, fields) {
     if (!fields) { if (x) drop(list, x); return; }
     const plain = {}, log = [], inside = INSIDE[kind], start = inside + '.';
     for (const [f, v] of Object.entries(fields)) if (inside && f.startsWith(start)) log.push({ id: f.slice(start.length), ...v }); else plain[f] = v;
-    const whole = kind === 'quarter' ? goodGoal({ ...plain, log }) : kind === 'workout' ? goodWorkout({ ...plain, sets: log }) : typeof (kind === 'habit' || kind === 'exercise' ? plain.name : plain.text) === 'string' && (kind !== 'event' && kind !== 'book' || !!plain.date);
+    const whole = kind === 'quarter' ? goodGoal({ ...plain, log }) : kind === 'workout' ? goodWorkout({ ...plain, sets: log }) : kind === 'body' ? goodBody(plain) : typeof (kind === 'habit' || kind === 'exercise' ? plain.name : plain.text) === 'string' && (kind !== 'event' && kind !== 'book' || !!plain.date);
     if (!whole) return;                 // part of an entry only: never show it half-finished
     if (!x) list.push(x = { id: k });
     for (const f of Object.keys(x)) if (f !== 'id' && f !== inside && !(f in plain)) delete x[f];
@@ -125,7 +125,7 @@ function hash(text) {
 const low = x => String(x ?? '').trim().toLowerCase();
 const KEYS = {
   todo: x => [low(x.text), x.date || '', x.time || ''], event: x => [low(x.text), x.date || '', x.time || ''], goal: x => [low(x.text)], habit: x => [low(x.name)],
-  book: x => [low(x.text), x.date], exercise: x => [low(x.name)], workout: x => [x.date, x.start], quarter: x => [x.q, low(x.name), x.type, x.mode, x.better]
+  book: x => [low(x.text), x.date], exercise: x => [low(x.name)], workout: x => [x.date, x.start], body: x => [x.date, x.time || ''], quarter: x => [x.q, low(x.name), x.type, x.mode, x.better]
 };
 const entryKey = (kind, x) => JSON.stringify([kind, ...KEYS[kind](x)]);
 let lastN = 0;
@@ -188,7 +188,7 @@ function knownCloud(docs) {
 const alive = d => !(d.v._del && !Object.entries(d.t).some(([f, t]) => f !== '_del' && t > d.t._del));
 const view = d => Object.fromEntries(Object.entries(d.v).filter(([f, v]) => f !== '_del' && v !== null));
 const biggest = f => f === 'litres' || f.startsWith('g.');
-const ticked = f => f === 'done' || f === 'gym' || f.startsWith('h.') || f === 'g.gym';
+const ticked = f => f === 'done' || f === 'off' || f === 'gym' || f.startsWith('h.') || f === 'g.gym';
 // batch = { ops, seq }. An op is { v, t } (set), { inc, t } (add, for water) or { v, first } (from a device's first sync)
 function merge(remote, batch, device, notes) {
   const d = { v: { ...remote?.v }, t: { ...remote?.t }, b: { ...remote?.b }, ver: remote?.ver || 0 };
@@ -206,7 +206,7 @@ function merge(remote, batch, device, notes) {
     else if (sameValue(rv, op.v) || String(rv) === String(op.v)) continue;
     else if (ticked(f)) d.v[f] = !!(rv || op.v);
     else if (biggest(f)) { d.v[f] = Math.max(+rv || 0, +op.v || 0); if (f === 'litres') note(f, d.v[f], Math.min(+rv || 0, +op.v || 0)); }
-    else if (f !== 'n') note(f, rv, op.v);
+    else if (f !== 'n' && f !== 'got') note(f, rv, op.v);
   }
   // Top 3: keep both devices' lines while there's room
   for (const [f, mine] of tops) {
@@ -221,11 +221,11 @@ function merge(remote, batch, device, notes) {
 const sameDoc = (a, b) => !!a && sameValue(a.v, b.v);
 
 // Notes about entries that differed, in plain words
-const FIELD = { km: 'run', litres: 'water (litres)', in: 'money in', out: 'money out', sleep: 'sleep', steps: 'steps', mins: 'length', target: 'target', client: 'Google client ID', id: 'Google Sheet', date: 'date', time: 'time', text: 'name', name: 'name', part: 'body part', parts: 'body parts', body: 'bodyweight', main: 'main muscles', also: 'secondary muscles' };
+const FIELD = { km: 'run', litres: 'water (litres)', in: 'money in', out: 'money out', sleep: 'sleep', steps: 'steps', mins: 'length', target: 'target', client: 'Google client ID', id: 'Google Sheet', date: 'date', time: 'time', text: 'name', name: 'name', part: 'body part', parts: 'body parts', body: 'bodyweight', main: 'main muscles', also: 'secondary muscles', kg: 'weight', bmi: 'BMI', fat: 'body fat' };
 function saveNotes(id, doc, notes) {
   if (!notes.length) return;
   const [kind, k] = splitId(id), v = doc.v, all = readKey(NOTES) || [];
-  const where = kind === 'day' ? toDate(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : kind === 'money' || kind === 'balance' ? toDate(k + '-01').toLocaleDateString('en-GB', { month: 'long' }) : kind === 'sheet' ? 'Google Sheet' : kind === 'workout' ? 'Workout on ' + toDate(v.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '“' + (v.text || v.name) + '”';
+  const where = kind === 'day' ? toDate(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : kind === 'money' || kind === 'balance' ? toDate(k + '-01').toLocaleDateString('en-GB', { month: 'long' }) : kind === 'sheet' ? 'Google Sheet' : kind === 'workout' || kind === 'body' ? (kind === 'body' ? 'Body reading on ' : 'Workout on ') + toDate(v.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '“' + (v.text || v.name) + '”';
   const say = x => x && typeof x === 'object' ? x.value ?? x.text ?? (x.kg ? x.kg + ' kg × ' : '') + x.reps : x;
   for (const n of notes) {
     const line = n.field === '_del' ? where + ': already deleted on another device, so it was left out.'

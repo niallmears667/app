@@ -1,11 +1,11 @@
-const VERSION = 'v2.52';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.60';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
 const $ = id => document.getElementById(id);
 const KEY = 'planner2027';
 // "goals", "books", "balance" and "money" are no longer shown, but what you typed there is kept and backed up
-const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], quarterGoals: [], exercises: [], workouts: [], balance: {}, theme: { name: 'Green', tint: true } });
+const blank = () => ({ days: {}, money: {}, todos: [], goals: [], events: [], habits: [], books: [], quarterGoals: [], exercises: [], workouts: [], body: [], balance: {}, theme: { name: 'Green', tint: true } });
 let s = blank();
 let ref = null, busy = false, dirty = false;
 
@@ -1115,7 +1115,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawBody(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1147,7 +1147,7 @@ let tab = fromUrl();
 function showTab(name) {
   document.activeElement?.blur();    // finish any half-typed number so it gets saved
   tab = name;
-  moneyAt = null;
+  moneyAt = bodyAt = null;
   fitDay = null;                     // Fitness always opens on today
   quarter = null;                    // and 2027 on the current quarter
   for (const n of TABS) $('view-' + n).hidden = n !== name;
@@ -1371,11 +1371,13 @@ function readBackup(text) {
     && (d.quarterGoals === undefined || (Array.isArray(d.quarterGoals) && d.quarterGoals.every(g => obj(g) && goodGoal(g))))
     && (d.exercises === undefined || (Array.isArray(d.exercises) && d.exercises.every(x => obj(x) && typeof x.name === 'string' && /^[\w-]{1,80}$/.test(x.id) && (x.part === undefined || typeof x.part === 'string'))))
     && (d.workouts === undefined || (Array.isArray(d.workouts) && d.workouts.every(w => obj(w) && goodWorkout(w))))
+    && (d.body === undefined || (Array.isArray(d.body) && d.body.every(b => obj(b) && goodBody(b))))
     && d.events.every(x => x.date && typeof x.time === 'string') && d.habits.every(x => x.id && typeof x.name === 'string');
   if (!good) throw new Error('Not a planner backup');
   const safeId = x => { if (x.id !== undefined && !/^[\w-]{1,80}$/.test(x.id)) delete x.id; if (x.n !== undefined && !Number.isFinite(x.n)) delete x.n; };
   for (const l of [d.todos, d.goals, d.events, d.books || [], d.quarterGoals || []]) for (const x of l) { safeId(x); for (const e of x.log || []) safeId(e); }
   for (const x of d.exercises || []) for (const k of ['main', 'also']) if (x[k] !== undefined) { if (Array.isArray(x[k])) x[k] = x[k].filter(isMuscle); else delete x[k]; }
+  for (const b of d.body || []) { safeId(b); b.id ||= randomId(); }
   for (const w of d.workouts || []) for (const x of [w, ...w.sets]) { safeId(x); x.id ||= randomId(); }
   if (d.sheet && !(typeof d.sheet.client === 'string' && typeof d.sheet.id === 'string')) delete d.sheet;
   return { ...blank(), ...d, theme: { ...blank().theme, ...(obj(d.theme) ? d.theme : {}) } };
@@ -1386,7 +1388,7 @@ $('restoreFile').onchange = async e => {
   let data;
   try { data = readBackup(await file.text()); } catch (err) { toast('That isn’t a planner backup. Nothing was changed.'); }
   e.target.value = '';
-  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ', ' + plural(data.quarterGoals.length, 'quarterly goal') + ' and ' + plural(data.workouts.length, 'workout') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
+  if (!data || !confirm('Replace everything on this device with this backup?\n\nIt has ' + plural(Object.keys(data.days).length, 'day') + ' logged, ' + plural(data.events.length, 'event') + ', ' + plural(data.todos.length, 'to-do') + ', ' + plural(data.quarterGoals.length, 'quarterly goal') + ', ' + plural(data.workouts.length, 'workout') + ' and ' + plural(data.body.filter(b => !b.off).length, 'body reading') + '.' + (linked() ? '\n\nYour other synced devices will change to match.' : ''))) return;
   const before = s;
   const use = d => { if (linked()) nameOld(d, knownHere()); s = d; change(); };
   use(data);
@@ -1510,7 +1512,7 @@ function toast(text, undo) {
   }
   if (!ref) startStore();
   $('status').textContent = note;
-  syncButtons(); workoutButtons(); muscleButtons(); connectionButtons();
+  syncButtons(); workoutButtons(); muscleButtons(); bodyButtons(); connectionButtons();
   document.body.classList.remove('wait');
   themeButtons(); applyTheme();
   $('version').textContent = 'Planner ' + VERSION;
