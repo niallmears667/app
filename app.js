@@ -1,4 +1,4 @@
-const VERSION = 'v2.60';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.61';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.

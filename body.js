@@ -1,4 +1,4 @@
-// ---------- BODY: WEIGHT, BMI AND BODY FAT. v2.60 ----------
+// ---------- BODY: WEIGHT, BMI AND BODY FAT. v2.61 ----------
 // A reading looks like { date, time, kg, bmi, fat }. Any of the three can be missing, and then a dash is shown.
 // "got" lists the Apple Health samples a reading came from, such as "kg 2027-01-05T08:01". That's how importing twice adds nothing.
 // Those times are in UTC, so importing while you're in another country still recognises them.
@@ -118,6 +118,7 @@ function readHealth(text) {
   const add = (f, when, v, unit) => {
     if (f === 'kg') v = /^(lb|pound)/.test(unit) ? v * .45359237 : /^st/.test(unit) ? v * 6.35029318 : /^g/.test(unit) ? v / 1000 : v;
     if (f === 'fat' && v <= 1) v *= 100;      // Health sometimes gives 0.221 for 22.1%
+    if (f !== 'kg' && v > 100) v /= 100;      // and some iPhones give 2403 for a BMI of 24.03
     v = f === 'kg' ? round2(v) : Math.round(v * 10) / 10;
     if (!inBody(f, v) || when.date > key(new Date())) { skipped++; return; }
     samples.push({ f, date: when.date, time: when.time, v });
