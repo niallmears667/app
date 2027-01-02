@@ -1,4 +1,4 @@
-// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.00 ----------
+// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.01 ----------
 // The list of runs, the fastest 5k and 10k, and the latest route. It all comes through your private relay.
 // This device only, never in backups or sync. The route is kept as metres from its own middle, not as a place on Earth.
 const RUNS = 'planner2027-runs';
@@ -28,6 +28,7 @@ async function askRuns(path) {
     if (body?.error === 'dates' || body?.days) throw fail('Your relay needs its new code. Paste the latest relay/worker.js into Cloudflare and deploy it.', 'old');
     if (!res.ok) {
       if (['busy', 'blocked', 'garmin_key', 'password'].includes(body?.error) && relay()?.url === r.url && relay().pass === r.pass) holdGarmin(relay(), body.error);
+      if (body?.error === 'garmin') throw fail('Garmin returned an error (' + (body.garmin ? 'code ' + body.garmin : 'an answer the relay didn’t expect') + '). Try again later.', 'garmin', body.garmin);
       throw fail(GARMIN_WORDS[body?.error] || 'The relay returned an error (' + res.status + ').', body?.error, body?.garmin);
     }
     return body;
@@ -40,10 +41,10 @@ async function syncRuns() {
   clearTimeout(runTimer);
   runsBusy = true; runsError = ''; runsTried = Date.now(); drawRuns();
   try {
-    const d = runData(), to = key(new Date()), from = d.full ? key(addDays(new Date(), -28)) : '2005-01-01', found = new Map();
+    const d = runData(), to = key(new Date()), from = d.full ? key(addDays(new Date(), -28)) : '', found = new Map();
     const old = new Map(d.runs.map(r => [r.id, r]));
     for (let start = 0, more = true; more; start += 50) {
-      const page = await askRuns('/runs?from=' + from + '&to=' + to + '&start=' + start);
+      const page = await askRuns('/runs?' + (from && 'from=' + from + '&to=' + to + '&') + 'start=' + start);
       if (!Array.isArray(page.runs)) throw new Error('The relay’s answer couldn’t be read.');
       for (const r of page.runs) {
         const was = old.get(r.id), same = was && was.metres === r.metres && was.secs === r.secs;

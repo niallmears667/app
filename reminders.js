@@ -1,4 +1,4 @@
-// ---------- REMINDERS: ALERTS ON YOUR PHONE. v3.00 ----------
+// ---------- REMINDERS: ALERTS ON YOUR PHONE. v3.01 ----------
 // Your Cloudflare Worker does the checking and sends the alerts, because an iPhone web app can't run while it's closed.
 // This file shows your reminders, and tells the Worker today's progress for the items you have reminders on, and nothing else.
 const REMIND = 'planner2027-reminders';   // a copy of your reminders, and what the Worker has been told: this device only. The Worker holds the real list
