@@ -1,4 +1,4 @@
-// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v2.90 ----------
+// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v3.00 ----------
 // The order matters: it matches the muscle numbers inside figure.bin. "turn" is the side a muscle is best seen from
 const FRONT = 0, BACK = Math.PI;
 const MUSCLES = [
@@ -67,10 +67,10 @@ const setCount = n => numText(n) + (n === 1 ? ' set' : ' sets');
 
 // ---- The tab ----
 function drawMuscles() {
-  const on = fitView === 'muscles';
+  const on = fitView === 'muscles', activity = fitView === 'activity';
   for (const b of $('fitTabs').children) b.setAttribute('aria-pressed', b.dataset.view === fitView);
-  for (const e of $('view-fitness').querySelectorAll(':scope > .side')) e.hidden = on;
-  $('workoutTile').hidden = on; $('muscleTile').hidden = !on;
+  for (const e of $('view-fitness').querySelectorAll(':scope > .side')) e.hidden = !activity;
+  $('workoutTile').hidden = !activity; $('muscleTile').hidden = !on;
   if (!on) return;
   const sets = muscleSets(), full = RANGES[range][1];
   for (const b of $('ranges').children) b.setAttribute('aria-pressed', b.dataset.range === range);

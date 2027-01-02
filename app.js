@@ -1,4 +1,4 @@
-const VERSION = 'v2.90';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v3.00';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -845,6 +845,11 @@ const GARMIN_WORDS = {
   dates: 'The relay didn’t understand the dates.',
   garmin: 'Garmin returned an error. Try again later.'
 };
+// Garmin said "too many requests": leave it alone for 15 minutes, then 30, then an hour. A wrong key or password won't fix itself either
+function holdGarmin(r, code) {
+  const tries = (r.tries || 0) + 1, minutes = code === 'busy' ? Math.min(60, 15 * 2 ** (tries - 1)) : ['blocked', 'garmin_key', 'password'].includes(code) ? 60 : 0;
+  localStorage.setItem(RELAY, JSON.stringify({ ...r, tries: code === 'busy' ? tries : 0, wait: minutes ? Date.now() + minutes * 6e4 : 0 }));
+}
 async function syncGarmin() {
   const r = relay();
   if (!r || syncing) return;
@@ -880,9 +885,7 @@ async function syncGarmin() {
   } catch (e) {
     if (same()) {
       garminError = e.message;
-      // Garmin said "too many requests": leave it alone for 15 minutes, then 30, then an hour. A wrong key or password won't fix itself either
-      const tries = (r.tries || 0) + 1, minutes = code === 'busy' ? Math.min(60, 15 * 2 ** (tries - 1)) : ['blocked', 'garmin_key', 'password'].includes(code) ? 60 : 0;
-      localStorage.setItem(RELAY, JSON.stringify({ ...r, tries: code === 'busy' ? tries : 0, wait: minutes ? Date.now() + minutes * 6e4 : 0 }));
+      holdGarmin(r, code);
     }
   }
   syncing = false; renderSoon();
@@ -1114,11 +1117,12 @@ setInterval(() => {
   if (document.hidden) return;
   if (drawnDay !== key(new Date()) && !drag) render();
   autoGarmin(GARMIN_EVERY);
+  autoRuns();
   autoRemind();
   autoPhone();
   autoJoke();
 }, 6e4);
-addEventListener('online', () => { jokeTried = 0; autoJoke(); autoGarmin(); autoRemind(); });
+addEventListener('online', () => { jokeTried = 0; autoJoke(); autoGarmin(); autoRuns(); autoRemind(); });
 
 function render() {
   drawnDay = key(new Date());
@@ -1137,7 +1141,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections(); drawReminders(); autoRemind();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawRuns(); autoRuns(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections(); drawReminders(); autoRemind();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1207,6 +1211,8 @@ document.addEventListener('click', e => {
 }, true);
 
 // ---------- 5. BUTTONS AND BOXES ----------
+$('runsGo').onclick = () => relay() ? syncRuns() : $('garminSetup').click();
+$('runsMore').onclick = () => { runsShown += 10; drawRuns(); };
 $('garminGo').onclick = $('stepsSync').onclick = syncGarmin;
 $('garminSetup').onclick = () => {
   const r = relay();
