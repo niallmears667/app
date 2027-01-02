@@ -1,4 +1,4 @@
-// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.80 ----------
+// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.90 ----------
 // Your planner always lives on this device first, so it works offline. Once you sign in:
 //   1. The planner is treated as small records: one per day, to-do, event, goal and so on.
 //   2. Each change goes into a queue ("outbox") on this device, with the time you made it.

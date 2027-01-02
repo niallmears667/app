@@ -2,9 +2,9 @@
 // It keeps one complete copy of the app and always uses that copy, so old and new files never mix.
 // When there's a new version, it downloads all of it, checks it, and only then switches over.
 // It only stores the app's files, never your entries.
-const VERSION = 'v2.80';       // must match app.js, index.html, style.css, theme.js, sync.js, workout.js, muscles.js, calendar.js and check.js
+const VERSION = 'v2.90';       // must match app.js, index.html, style.css, theme.js, sync.js, workout.js, muscles.js, calendar.js, reminders.js and check.js
 const CACHE = 'planner-' + VERSION;
-const MARKED = ['index.html', 'style.css', 'theme.js', 'app.js', 'sync.js', 'workout.js', 'muscles.js', 'calendar.js', 'check.js'];
+const MARKED = ['index.html', 'style.css', 'theme.js', 'app.js', 'sync.js', 'workout.js', 'muscles.js', 'calendar.js', 'reminders.js', 'check.js'];
 const FILES = [...MARKED, 'manifest.webmanifest', 'figure.bin', 'fonts/barlow-condensed-700.woff2',
   'firebase/firebase-app.js', 'firebase/firebase-auth.js', 'firebase/firebase-firestore.js',
   'icons/ring-180.png', 'icons/ring-192.png', 'icons/ring-512.png'];
@@ -32,4 +32,18 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url), name = url.origin + url.pathname, page = e.request.mode === 'navigate';
   if (e.request.method !== 'GET' || !(KNOWN.has(name) || name === HOME)) return;      // everything else goes straight to the internet
   e.respondWith((async () => await (await caches.open(CACHE)).match(page ? HOME : name) || fetch(e.request))());
+});
+
+// Reminders: your Cloudflare Worker sends these, even while the planner is closed
+self.addEventListener('push', e => {
+  if (e.notification) return;                 // newer iPhones already know what to show
+  let n = {}; try { n = e.data.json().notification || {}; } catch (x) {}
+  e.waitUntil(self.registration.showNotification(n.title || 'Planner reminder', { body: n.body || '', tag: n.tag, icon: 'icons/ring-192.png' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(c => c.url.startsWith(HOME));
+    return open ? open.focus() : self.clients.openWindow(HOME + '#today');
+  })());
 });

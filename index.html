@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.80">
+<meta name="planner-version" content="v2.90">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -276,6 +276,12 @@
       <p id="garminNote" role="status"></p>
       <div class="row"><button id="garminGo" class="primary grow">Refresh now</button><button id="garminSetup" class="grow">Set up</button></div>
     </section>
+    <section class="tile full" id="remindTile">
+      <h2>Reminders <span id="remindState"></span><button class="add" id="remindAdd">+ Add</button></h2>
+      <ul id="remindList"></ul>
+      <p id="remindNote" role="status"></p>
+      <div class="row"><button id="remindOn" class="primary grow"></button><button id="remindTest" class="grow">Send a test</button><button id="remindOff" class="grow">Turn off here</button></div>
+    </section>
     <section class="tile full" id="phoneTile">
       <h2>Phone calendar <span id="phoneState"></span></h2>
       <p id="phoneNote" role="status"></p>
@@ -454,6 +460,18 @@
   </form>
 </dialog>
 
+<!-- Adding or editing a reminder -->
+<dialog id="remindSheet" aria-labelledby="remindHead">
+  <form id="remindForm">
+    <h2 id="remindHead"></h2>
+    <label>Alert me about<select id="remindItem"></select></label>
+    <label>If it’s not done by<input id="remindTime" type="time"></label>
+    <div id="remindDays" role="group" aria-label="Days"></div>
+    <p id="remindProblem" class="problem" role="alert"></p>
+    <div class="row"><button type="button" id="remindDelete">Delete</button><button type="button" id="remindCancel">Cancel</button><button class="primary grow">Save</button></div>
+  </form>
+</dialog>
+
 <!-- Colour picker -->
 <dialog id="colourSheet" aria-labelledby="colourTitle">
   <h2 id="colourTitle">Theme</h2>
@@ -490,6 +508,7 @@
 <script src="workout.js"></script>
 <script src="muscles.js"></script>
 <script src="calendar.js"></script>
+<script src="reminders.js"></script>
 <script src="app.js"></script>
 <script src="check.js"></script>
 </body>

@@ -1,4 +1,4 @@
-const VERSION = 'v2.80';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.90';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1114,10 +1114,11 @@ setInterval(() => {
   if (document.hidden) return;
   if (drawnDay !== key(new Date()) && !drag) render();
   autoGarmin(GARMIN_EVERY);
+  autoRemind();
   autoPhone();
   autoJoke();
 }, 6e4);
-addEventListener('online', () => { jokeTried = 0; autoJoke(); autoGarmin(); });
+addEventListener('online', () => { jokeTried = 0; autoJoke(); autoGarmin(); autoRemind(); });
 
 function render() {
   drawnDay = key(new Date());
@@ -1136,7 +1137,7 @@ function render() {
     if (v.gym) gym++;
     km += +v.km || 0;
   }
-  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections();
+  drawAgenda(); drawTop(); drawHabits(); drawCalendar(); drawWeek(); drawFitness(); drawWorkouts(); drawMuscles(); drawMini(); drawCharts(); drawQuarter(); drawBackup(); drawSheet(); drawMoney(); drawGarmin(); drawSync(); drawConnections(); drawReminders(); autoRemind();
 
   // The headline changes with each tab
   const hour = now.getHours(), w = weekDates(weekOffset);
@@ -1533,13 +1534,13 @@ function toast(text, undo) {
   }
   if (!ref) startStore();
   $('status').textContent = note;
-  syncButtons(); workoutButtons(); muscleButtons(); connectionButtons();
+  syncButtons(); workoutButtons(); muscleButtons(); connectionButtons(); reminderButtons();
   document.body.classList.remove('wait');
   themeButtons(); applyTheme();
   $('version').textContent = 'Planner ' + VERSION;
   showTab(tab);
   if (signedIn && hasPass()) readSheet();
-  autoGarmin(); autoPhone(); autoWeather(); autoJoke();
+  autoGarmin(); autoPhone(); autoWeather(); autoJoke(); lookReminders();
   if (!ref) startSync(); else $('syncTile').hidden = true;
 })();
 document.addEventListener('visibilitychange', () => {
