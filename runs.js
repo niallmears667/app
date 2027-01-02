@@ -1,7 +1,7 @@
-// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.06 ----------
+// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.07 ----------
 // The list of runs, the fastest 5k and 10k, and the latest route. It all comes through your private relay.
 // This device only, never in backups or sync. The route is kept as metres from its own middle.
-// Where on Earth that middle is gets kept only while 'Show streets' is on, because the street map needs it.
+// Where on Earth that middle is gets kept too, because the street map needs it.
 const RUNS = 'planner2027-runs';
 const RUN_GAP = 4000;                         // pause between asking for each run's detail, to stay gentle on Garmin
 const QUICKEST = { f5: [5000, 750], f10: [10000, 1560] };      // distance, and a time nobody has beaten: anything quicker is a GPS mistake
@@ -20,7 +20,6 @@ function runData() {
 }
 function keepRuns() { try { localStorage.setItem(RUNS, JSON.stringify(runStore)); } catch (e) { runsError = 'This device is out of storage space, so your runs will load again next time.'; } }
 const newestFirst = (a, b) => (b.day + b.time).localeCompare(a.day + a.time);
-const STREETS = 'planner2027-streets', streets = () => localStorage.getItem(STREETS) === '1';      // off unless you turn it on, on this device
 const runsOpen = () => tab === 'fitness' && fitView === 'running' && !document.hidden;
 
 // ---- Asking the relay ----
@@ -105,7 +104,7 @@ function autoRuns() {
 // ---- One run's watch file: the latest first, for its route, then the quickest runs, so the records appear early ----
 function nextRun() {
   const d = runData(), last = d.runs[0], ok = r => !runSkip.has(r.id) && !(r.bad >= 3);
-  if (last && (d.route?.id !== last.id || streets() && d.route.at.length && !d.route.mid) && ok(last)) return last;
+  if (last && (d.route?.id !== last.id || d.route.at.length && !d.route.mid) && ok(last)) return last;
   return d.runs.filter(r => r.metres >= 5000 && !r.got && ok(r)).sort((a, b) => a.secs / a.metres - b.secs / b.metres)[0];
 }
 function checkSoon(ms) { if (runTimer) return; runTimer = setTimeout(() => { runTimer = 0; checkRun(); }, ms); }
@@ -119,7 +118,7 @@ async function checkRun() {
     const x = await readFile(await askRuns('/file?id=' + r.id));
     const best = quickest(x, r), { at: route, mid } = map ? routeOf(x) : { at: [] };
     d.said.detail = x.rows.length + ' timings, ' + x.places.length + ' route points' + (best ? '' : ', times not usable (' + Math.round(x.rows.at(-1)?.[2] || 0) + ' of ' + r.metres + ' m, ' + Math.round(x.rows.at(-1)?.[0] || 0) + ' of ' + r.secs + ' s)');
-    if (map && (best || route.length)) d.route = { id: r.id, at: route, ...(streets() && mid && { mid }) };      // nothing at all means Garmin isn't ready yet, not that GPS was off
+    if (map && (best || route.length)) d.route = { id: r.id, at: route, ...(mid && { mid }) };      // nothing at all means Garmin isn't ready yet, not that GPS was off
     if (map) d.said.latest = d.said.detail;
     if (best) Object.assign(r, { ...best, ...(r.f5 && { f5: r.f5 }), ...(r.f10 && { f10: r.f10 }), got: true }); else if (r.metres >= 5000 || !route.length) unread(r);
     keepRuns();
@@ -303,15 +302,8 @@ function streetMap([lat, lon], k, ox, oy, W, tall, H) {
 let mapKept = null, mapFor = '';
 function routeMap(route, metres) {
   const now = [route.id, route.at.length, route.mid, metres, $('runLast').clientWidth].join();
-  if (now !== mapFor || !mapKept) { mapKept = drawRoute(route.at, metres, streets() ? route.mid : null); mapFor = now; }
+  if (now !== mapFor || !mapKept) { mapKept = drawRoute(route.at, metres, route.mid); mapFor = now; }
   return mapKept;
-}
-function setStreets(on) {
-  const d = runData();
-  try { on ? localStorage.setItem(STREETS, '1') : localStorage.removeItem(STREETS); } catch (e) { runsError = 'This device is out of storage space.'; }
-  if (!on && d.route) { delete d.route.mid; keepRuns(); }      // forget where it was
-  mapFor = ''; drawRuns();
-  if (on) { runsError = ''; runSkip.delete(d.runs[0]?.id); if (d.runs[0]) delete d.runs[0].bad; clearTimeout(runTimer); runTimer = 0; checkSoon(0); }
 }
 function drawRuns() {
   const on = fitView === 'running', box = $('running');
@@ -321,18 +313,16 @@ function drawRuns() {
   $('runsGo').textContent = r ? 'Refresh now' : 'Connect Garmin'; $('runsGo').disabled = runsBusy && !d.at;
   $('runBest').hidden = $('runHistory').hidden = $('runMonths').hidden = !last;
   const when = d.at ? 'Last updated ' + garminTime(d.at) + '.' : '', later = r?.wait > Date.now() ? ' Next automatic try at ' + garminTime(r.wait) + '.' : '';
-  $('runsNote').textContent = !r ? 'Connect Garmin to see your runs here.' : runsError ? runsError + ' ' + when + later : !d.full ? (runsBusy ? 'Getting your runs from Garmin…' + (last ? ' ' + d.runs.length + ' so far.' : '') : later.trim()) : (last ? '' : 'Garmin has no runs yet. ') + when + later + (last && !d.moving ? ' To leave long stops out of your times, paste the latest relay/worker.js into Cloudflare and deploy it.' : '');
+  $('runsNote').textContent = !r ? 'Connect Garmin to see your runs here.' : runsError ? runsError + ' ' + when + later : !d.full ? (runsBusy ? 'Getting your runs from Garmin…' + (last ? ' ' + d.runs.length + ' so far.' : '') : later.trim()) : (last ? '' : 'Garmin has no runs yet. ') + when + later;
   const top = $('runLast');
-  if (!last) { top.replaceChildren(); $('streetsBox').hidden = true; return; }
+  if (!last) { top.replaceChildren(); return; }
 
   const stats = el('dl'); stats.id = 'runStats';
   const stat = (name, value) => { const x = el('div'); x.append(el('dt', '', name), el('dd', '', value)); stats.append(x); };
   stat('Distance', kmOf(last.metres)); stat(stood(last) ? 'Moving time' : 'Time', clock(timeOf(last))); stat('Pace', paceOf(timeOf(last), last.metres));
   if (last.heart) stat('Heart rate', last.heart + ' bpm');
   if (last.climb) stat('Climb', last.climb + ' m');
-  const route = d.route?.id === last.id ? d.route.at : null, want = streets();
-  $('streetsBox').hidden = !route?.length; $('streets').checked = want;
-  $('streetsNote').textContent = want ? d.route?.mid ? 'OpenStreetMap can see roughly where you ran. Turn this off to stop that.' : runSkip.has(last.id) || runsError ? 'The streets couldn’t load. Try turning this off and on again.' : r ? 'Getting the streets…' : 'Connect Garmin to get the streets.' : 'If you turn this on, OpenStreetMap can see roughly where you ran.';
+  const route = d.route?.id === last.id ? d.route.at : null;
   top.replaceChildren(el('b', '', last.name), el('p', '', runDay(last) + ' at ' + last.time + (last.indoor ? ', indoors' : '')), stats,
     route?.length ? routeMap(d.route, last.metres) : el('p', 'empty', route ? 'This run has no route, because GPS was off.' : runSkip.has(last.id) || last.bad >= 3 ? 'Garmin’s route for this run couldn’t be read. It sent ' + (d.said.latest || 'nothing') + '.' : runsError ? 'The route hasn’t loaded yet.' : 'Getting the route…'));
 

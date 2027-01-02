@@ -3,7 +3,7 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v3.06";
+  --version:"v3.07";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --sales:#35c98f; --spent:repeating-linear-gradient(135deg,#d6ece1 0 3px,#3f6b57 3px 6px); --made:#fff;      /* money chart: plain, striped and white, so it never relies on colour alone */
@@ -320,7 +320,6 @@ header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{pos
 #routeMap{position:relative;overflow:hidden;margin-top:12px;border-radius:16px;box-shadow:inset 0 0 0 1px hsl(0 0% 100%/.1);background:radial-gradient(circle at 50% 42%,hsl(0 0% 100%/.07),transparent 70%),#0d0d0e}#route{position:relative;display:block;width:100%;pointer-events:none}
 #routeMap .tiles{position:absolute;inset:0 0 auto;overflow:hidden;filter:invert(1) hue-rotate(180deg) saturate(.45) brightness(.8) contrast(.9)}#routeMap .tiles img{position:absolute;max-width:none}
 #routeMap .credit{position:absolute;right:0;z-index:1;padding:3px 8px;border-radius:8px 0 0;font-size:.7rem;color:#e6e0dd;background:rgb(13 13 14/.85);text-decoration:none}
-#streetsBox label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px;font-weight:600;color:var(--ink);cursor:pointer}#streetsBox input{-webkit-appearance:auto;appearance:auto;accent-color:var(--glow);width:24px;height:24px;min-height:0;flex:none;margin:0}#streetsBox small{display:block}
 #route path{fill:none;stroke-linejoin:round;stroke-linecap:round}#route .grid,#route .rule{stroke:hsl(0 0% 100%/.07);stroke-width:1}#route .halo{stroke:var(--glow);stroke-width:13;opacity:.16}#route .under{stroke:#0d0d0e;stroke-width:6.5}#route .way{stroke:var(--glow);stroke-width:3.5}
 #route .km{fill:#0d0d0e;stroke:var(--glow);stroke-width:1.5}#route .start,#route .finish{fill:#fff;stroke:#0d0d0e;stroke-width:2}#route .mark,#route .north{fill:#0d0d0e}#route .north{fill:#cfc9c6}#route .bar{stroke:#cfc9c6;stroke-width:1.5}#route .n,#route .north{paint-order:stroke;stroke:#0d0d0e;stroke-width:3}
 #route text{fill:#cfc9c6;font-size:13px}#route .num{fill:#fff;font-size:10.5px;font-weight:700;text-anchor:middle}#route .n{font-size:11px;font-weight:700}
