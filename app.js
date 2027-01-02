@@ -1,4 +1,4 @@
-const VERSION = 'v2.70';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v2.80';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -309,9 +309,8 @@ function drawSteps() {
   $('stepsTile').classList.toggle('reached', known && n >= STEP_GOAL);
   $('stepsTotal').textContent = known ? num(n) : '–';
   $('stepsBar').style.width = known ? Math.min(n / STEP_GOAL, 1) * 100 + '%' : '0';
-  const at = r?.at && new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   $('stepsInfo').textContent = (!known ? 'No steps yet today.' : n >= STEP_GOAL ? 'Goal reached.' : num(STEP_GOAL - n) + ' to go.')
-    + (syncing ? ' Updating…' : garminError ? ' ' + garminError : !r ? ' Connect Garmin on the 2027 page.' : !known ? '' : !fromGarmin ? ' Typed in earlier. Tap Update for Garmin’s figure.' : at ? ' From Garmin at ' + at + '.' : '');
+    + (syncing ? ' Updating…' : garminError ? ' ' + garminError : !r ? ' Connect Garmin on the 2027 page.' : (known && !fromGarmin ? ' Typed in earlier, not from Garmin.' : '') + (r.at ? ' Last updated ' + garminTime(r.at) + '.' : ''));
   $('stepsSync').hidden = !r;
   $('stepsSync').disabled = syncing;
 }
@@ -832,7 +831,9 @@ const signedIn = backFromGoogle();
 
 // ---- Garmin steps, runs and gym visits, through your private relay ----
 const RELAY = 'planner2027-garmin';   // the relay's address and password: this device only, never in backups
-let syncing = false, garminError = '';
+let syncing = false, garminError = '', garminTried = 0;
+// Today: "14:32". Any other day: "5 Jan, 14:32"
+const garminTime = t => new Date(t).toLocaleString('en-GB', { ...(key(new Date(t)) === key(new Date()) ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' });
 function relay() { try { return JSON.parse(localStorage.getItem(RELAY)); } catch (e) { return null; } }
 const GARMIN_WORDS = {
   password: 'The relay didn’t accept the password. Check it matches RELAY_PASSWORD in Cloudflare.',
@@ -847,45 +848,64 @@ const GARMIN_WORDS = {
 async function syncGarmin() {
   const r = relay();
   if (!r || syncing) return;
-  syncing = true; garminError = ''; drawGarmin(); drawSteps();
+  syncing = true; garminError = ''; garminTried = Date.now(); drawGarmin(); drawSteps();
+  let code = '';
+  const same = () => { const x = relay(); return x?.url === r.url && x.pass === r.pass; };      // false if you changed the settings meanwhile
   try {
     const now = new Date(), nowKey = key(now), found = {};
-    // The first time, go back 60 days. After that, re-check from 3 days before the last update
-    const first = r.last ? addDays(toDate(r.last), -3) : addDays(now, -60);
+    // The first time, go back 60 days. Then once a day look back 4 weeks, for days your watch sent late. Otherwise just 3 days
+    const first = !r.last ? addDays(now, -60) : r.last === nowKey ? addDays(now, -3) : new Date(Math.min(addDays(toDate(r.last), -3), addDays(now, -27)));
     for (let d = first; key(d) <= nowKey; d = addDays(d, 100)) {
       const end = key(addDays(d, 99)) < nowKey ? key(addDays(d, 99)) : nowKey;
-      let res, body;
-      try { res = await fetch(r.url + '/?from=' + key(d) + '&to=' + end, { headers: { Authorization: 'Bearer ' + r.pass }, cache: 'no-store', credentials: 'omit' }); }
-      catch (e) { throw new Error(navigator.onLine ? 'Couldn’t reach the relay. Check its address.' : 'You’re offline.'); }
-      try { body = await res.json(); } catch (e) { throw new Error('That address isn’t your relay.'); }
+      let res, body; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);      // a stuck request mustn't block later ones
+      try { res = await fetch(r.url + '/?from=' + key(d) + '&to=' + end, { headers: { Authorization: 'Bearer ' + r.pass }, cache: 'no-store', credentials: 'omit', signal: stop.signal }); }
+      catch (e) { clearTimeout(timer); throw new Error(navigator.onLine ? 'Couldn’t reach the relay. Check your internet, then its address.' : 'You’re offline.'); }
+      try { body = await res.json(); } catch (e) { throw new Error(stop.signal.aborted ? 'The relay took too long to answer.' : 'That address isn’t your relay.'); } finally { clearTimeout(timer); }
+      if (!res.ok) code = body.error;
       if (!res.ok) throw new Error(GARMIN_WORDS[body.error] || 'The relay returned an error (' + res.status + ').');
       if (!body.days || typeof body.days !== 'object') throw new Error('That address isn’t your relay.');
       Object.assign(found, body.days);
     }
-    for (let d = first; key(d) <= nowKey; d = addDays(d, 1)) {       // only now change anything
+    if (!same()) throw new Error('');
+    // Only now change anything, and never wipe days because of an empty answer
+    if (Object.keys(found).length) for (let d = first; key(d) <= nowKey; d = addDays(d, 1)) {
       const k = key(d), x = found[k], g = {};
       if (x?.steps > 0) g.steps = +x.steps;
       if (x?.km > 0) g.km = +x.km;
       if (x?.gym === true) g.gym = true;
       if (Object.keys(g).length) (s.days[k] ||= {}).g = g; else if (s.days[k]) delete s.days[k].g;
     }
-    localStorage.setItem(RELAY, JSON.stringify({ ...r, last: nowKey, at: Date.now() }));
+    localStorage.setItem(RELAY, JSON.stringify({ url: r.url, pass: r.pass, last: nowKey, at: Date.now() }));
     save();
-  } catch (e) { garminError = e.message; }
-  syncing = false; render();
+  } catch (e) {
+    if (same()) {
+      garminError = e.message;
+      // Garmin said "too many requests": leave it alone for 15 minutes, then 30, then an hour. A wrong key or password won't fix itself either
+      const tries = (r.tries || 0) + 1, minutes = code === 'busy' ? Math.min(60, 15 * 2 ** (tries - 1)) : ['blocked', 'garmin_key', 'password'].includes(code) ? 60 : 0;
+      localStorage.setItem(RELAY, JSON.stringify({ ...r, tries: code === 'busy' ? tries : 0, wait: minutes ? Date.now() + minutes * 6e4 : 0 }));
+    }
+  }
+  syncing = false; renderSoon();
+  if (relay() && !same()) syncGarmin();
 }
 function drawGarmin() {
-  const r = relay(), when = r?.at && 'Last updated ' + new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.';
+  const r = relay(), when = r?.at && 'Last updated ' + garminTime(r.at) + '.', later = r?.wait > Date.now() ? ' Next automatic try at ' + garminTime(r.wait) + '.' : '';
   $('garminNote').textContent = !r ? 'Not connected, so there are no steps. Runs and gym visits are the ones you enter.'
-    : syncing ? 'Updating…' : garminError ? garminError + (when ? ' ' + when : '')
-    : when ? when + ' A run you type yourself wins. Clear its box to go back to Garmin’s figure.' : 'Not updated yet.';
+    : syncing ? 'Updating…' : garminError ? garminError + (when ? ' ' + when : '') + later
+    : when ? when + (later || ' Refreshes when you open the planner, then every 5 minutes.') + ' A run you type yourself wins. Clear its box to go back to Garmin’s figure.' : 'Not updated yet.';
   $('garminGo').hidden = !r;
   $('garminGo').disabled = syncing;
   $('garminSetup').textContent = r ? 'Settings' : 'Set up';
   drawConnections();
 }
-// Updates by itself when you open the app, at most every 30 minutes
-function autoGarmin() { const r = relay(); if (r?.at && navigator.onLine && Date.now() - r.at > 18e5) syncGarmin(); }
+// Refreshes by itself when you open or come back to the app (unless it did so in the last minute), and about every 5 minutes while it's on screen.
+// Garmin publishes no limit but may slow or refuse requests, so this stays gentle: each refresh is two small requests
+const GARMIN_BACK = 6e4, GARMIN_EVERY = 29e4;
+function autoGarmin(gap = GARMIN_BACK) {
+  const r = relay(), now = Date.now();
+  if (!r?.at || syncing || document.hidden || !navigator.onLine || r.wait > now && r.wait < now + 36e5 + 6e4) return;
+  if (Math.abs(now - Math.max(r.at, garminTried)) >= gap) syncGarmin();
+}
 
 // ---- Weather, from Open-Meteo ----
 // Met Office figures come first. ECMWF is only used where the Met Office model has a gap
@@ -1093,10 +1113,11 @@ let drawnDay = key(new Date());
 setInterval(() => {
   if (document.hidden) return;
   if (drawnDay !== key(new Date()) && !drag) render();
+  autoGarmin(GARMIN_EVERY);
   autoPhone();
   autoJoke();
 }, 6e4);
-addEventListener('online', () => { jokeTried = 0; autoJoke(); });
+addEventListener('online', () => { jokeTried = 0; autoJoke(); autoGarmin(); });
 
 function render() {
   drawnDay = key(new Date());
@@ -1203,7 +1224,7 @@ $('garminForm').onsubmit = e => {
     : pass.length < 20 ? 'The password needs at least 20 characters. Tap “Make a password” for a good one.' : /[^\x21-\x7e]/.test(pass) ? 'Use only letters, numbers and dashes in the password.' : '';
   $('garminProblem').textContent = problem;
   if (problem) return;
-  localStorage.setItem(RELAY, JSON.stringify(old?.url === url ? { ...old, pass } : { url, pass }));
+  localStorage.setItem(RELAY, JSON.stringify(old?.url === url ? { ...old, pass, wait: 0, tries: 0 } : { url, pass }));
   $('garminSheet').close();
   syncGarmin();
 };

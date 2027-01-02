@@ -1,4 +1,4 @@
-// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.70 ----------
+// ---------- SYNC BETWEEN YOUR DEVICES, THROUGH FIREBASE. v2.80 ----------
 // Your planner always lives on this device first, so it works offline. Once you sign in:
 //   1. The planner is treated as small records: one per day, to-do, event, goal and so on.
 //   2. Each change goes into a queue ("outbox") on this device, with the time you made it.
@@ -15,7 +15,7 @@ const writeKey = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const linked = () => !!readKey(LINK)?.uid;
 
 // ---- 1. The planner as records ----
-// "body" (weight, BMI, body fat) was removed from the app in v2.70. Saved readings are still kept, synced and backed up, just not shown
+// "body" (weight, BMI, body fat) was removed from the app in January 2027. Saved readings are still kept, synced and backed up, just not shown
 const goodBody = b => /^\d{4}-\d\d-\d\d$/.test(b.date) && ['kg', 'bmi', 'fat'].every(f => b[f] === undefined || b[f] === null || Number.isFinite(b[f]));
 const LISTS = { todo: 'todos', event: 'events', goal: 'goals', habit: 'habits', book: 'books', quarter: 'quarterGoals', exercise: 'exercises', workout: 'workouts', body: 'body' };
 const INSIDE = { quarter: 'log', workout: 'sets' };      // entries that hold a list of their own

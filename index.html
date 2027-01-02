@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v2.70">
+<meta name="planner-version" content="v2.80">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -91,7 +91,7 @@
       <div class="credit"><p><span id="weatherAt" role="status"></span> <span id="weatherFill"></span> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), using the UK Met Office model.</p><button id="weatherGo" class="add">Update</button></div>
     </section>
     <section style="order:5" class="tile deep full" id="stepsTile">
-      <h2>Steps today <button class="add" id="stepsSync">Update</button></h2>
+      <h2>Steps today <button class="add" id="stepsSync">Refresh now</button></h2>
       <div class="big"><span id="stepsTotal">–</span><small> of 10,000</small></div>
       <div class="track"><i id="stepsBar"></i></div>
       <p id="stepsInfo"></p>
@@ -274,7 +274,7 @@
     <section class="tile full" id="garminTile">
       <h2>Garmin <span id="garminState"></span></h2>
       <p id="garminNote" role="status"></p>
-      <div class="row"><button id="garminGo" class="primary grow">Update</button><button id="garminSetup" class="grow">Set up</button></div>
+      <div class="row"><button id="garminGo" class="primary grow">Refresh now</button><button id="garminSetup" class="grow">Set up</button></div>
     </section>
     <section class="tile full" id="phoneTile">
       <h2>Phone calendar <span id="phoneState"></span></h2>

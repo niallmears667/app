@@ -1,4 +1,4 @@
-// ---------- THEME. v2.70 ----------
+// ---------- THEME. v2.80 ----------
 // Runs before the page is drawn, so you never see a flash of the wrong colour.
 // Your choice is kept on this device only, so your phone and laptop can look different.
 const THEME = 'planner2027-theme';
