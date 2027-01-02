@@ -1,4 +1,4 @@
-// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v3.02 ----------
+// ---------- MUSCLES: A 3D FIGURE THAT SHOWS WHAT YOU'VE TRAINED. v3.03 ----------
 // The order matters: it matches the muscle numbers inside figure.bin. "turn" is the side a muscle is best seen from
 const FRONT = 0, BACK = Math.PI;
 const MUSCLES = [

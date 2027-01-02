@@ -1,4 +1,4 @@
-// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.02 ----------
+// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.03 ----------
 // The list of runs, the fastest 5k and 10k, and the latest route. It all comes through your private relay.
 // This device only, never in backups or sync. The route is kept as metres from its own middle, not as a place on Earth.
 const RUNS = 'planner2027-runs';
@@ -9,8 +9,9 @@ const runSkip = new Set();                    // runs that couldn't be read sinc
 let runStore = null;
 function runData() {
   if (!runStore) { try { runStore = JSON.parse(localStorage.getItem(RUNS)); } catch (e) { } if (!Array.isArray(runStore?.runs)) runStore = { runs: [] };
-    // An older copy is read again, to pick up Garmin's own fastest times
-    if (runStore.v !== 2) runStore = { v: 2, runs: runStore.runs.map(({ got, bad, f5, f10, ...r }) => r), at: 0, full: false, route: null, said: {} };
+    // v3.03 reads runs another way, so those that couldn't be read get another chance. A copy older than v3.02 is read again in full
+    if (runStore.v === 2) { runStore.v = 3; for (const r of runStore.runs) delete r.bad; }
+    if (runStore.v !== 3) runStore = { v: 3, runs: runStore.runs.map(({ got, bad, f5, f10, ...r }) => r), at: 0, full: false, route: null, said: {} };
   }
   return runStore;
 }
@@ -26,7 +27,7 @@ async function askRuns(path) {
     let res, body;
     try { res = await fetch(r.url + path, { headers: { Authorization: 'Bearer ' + r.pass }, cache: 'no-store', credentials: 'omit', signal: stop.signal }); }
     catch (e) { throw fail(stop.signal.aborted ? 'The relay took too long to answer.' : navigator.onLine ? 'Couldn’t reach the relay. Check your internet, then its address.' : 'You’re offline.'); }
-    try { body = await res.json(); } catch (e) { throw fail(stop.signal.aborted ? 'The relay took too long to answer.' : 'The relay’s answer couldn’t be read.', 'unreadable'); }
+    try { body = /zip/.test(res.headers.get('Content-Type')) ? new Uint8Array(await res.arrayBuffer()) : await res.json(); } catch (e) { throw fail(stop.signal.aborted ? 'The relay took too long to answer.' : 'The relay’s answer couldn’t be read.', 'unreadable'); }
     // An older relay doesn't know about runs. It answers as if you'd asked for steps
     if (body?.error === 'dates' || body?.days) throw fail('Your relay needs its new code. Paste the latest relay/worker.js into Cloudflare and deploy it.', 'old');
     if (!res.ok) {
@@ -95,7 +96,7 @@ function autoRuns() {
   else if (!runsError) checkSoon(0);
 }
 
-// ---- One run's detail: the latest first, for its route, then the quickest runs, so the records appear early ----
+// ---- One run's watch file: the latest first, for its route, then the quickest runs, so the records appear early ----
 function nextRun() {
   const d = runData(), last = d.runs[0], ok = r => !runSkip.has(r.id) && !(r.bad >= 3);
   if (last && d.route?.id !== last.id && ok(last)) return last;
@@ -108,15 +109,16 @@ async function checkRun() {
   const map = r === d.runs[0];
   runsBusy = true;
   try {
-    const x = await askRuns('/run?id=' + r.id + (map ? '&map=1' : ''));
+    if (!window.DecompressionStream) throw new Error('This browser is too old to open your watch’s files. Update your device to see routes.');
+    const x = await readFile(await askRuns('/file?id=' + r.id));
     const best = quickest(x, r), route = map ? routeOf(x) : [];
-    d.said.detail = (x?.activityDetailMetrics?.length || 0) + ' timings, ' + (x?.geoPolylineDTO?.polyline?.length || 0) + ' route points' + (best ? '' : ', times not usable (' + ((x?.metricDescriptors || []).map(m => m.key).filter(k => /^sum(Dur|Dis|Ela)|Timestamp/.test(k)).join(', ') || 'no clock') + ')');
+    d.said.detail = x.rows.length + ' timings, ' + x.places.length + ' route points' + (best ? '' : ', times not usable (' + Math.round(x.rows.at(-1)?.[2] || 0) + ' of ' + r.metres + ' m, ' + Math.round(x.rows.at(-1)?.[0] || 0) + ' of ' + r.secs + ' s)');
     if (map && (best || route.length)) d.route = { id: r.id, at: route };      // nothing at all means Garmin isn't ready yet, not that GPS was off
     if (map) d.said.latest = d.said.detail;
     if (best) Object.assign(r, { ...best, ...(r.f5 && { f5: r.f5 }), ...(r.f10 && { f10: r.f10 }), got: true }); else if (r.metres >= 5000 || !route.length) unread(r);
     keepRuns();
   } catch (e) {
-    if (e.code === 'unreadable' || e.status === 404) { d.said.detail = e.status ? 'code ' + e.status : 'an answer that couldn’t be read'; if (map) d.said.latest = d.said.detail; unread(r); keepRuns(); }
+    if (e.code === 'unreadable' || e.status === 404) { d.said.detail = e.status ? 'code ' + e.status : e.why || 'an answer that couldn’t be read'; if (map) d.said.latest = d.said.detail; unread(r); keepRuns(); }
     else { runsError = e.message; runsTried = Date.now(); }
   }
   runsBusy = false; drawRuns();
@@ -124,23 +126,84 @@ async function checkRun() {
 }
 function unread(r) { runSkip.add(r.id); r.bad = (r.bad || 0) + 1; }      // tried again next time you open the planner, three times at most
 
-// The quickest 5k and 10k anywhere inside a run. Returns null if Garmin's figures are missing or don't match the run
-function quickest(x, run) {
-  const at = name => x?.metricDescriptors?.find(m => m.key === name)?.metricsIndex, di = at('sumDistance');
-  const near = (a, b) => Math.abs(a - b) <= b * .05, rows = Array.isArray(x?.activityDetailMetrics) ? x.activityDetailMetrics.map(r => r?.metrics) : [];
+// ---- Opening the watch's file. Garmin sends a ZIP with a FIT file inside, the format Garmin watches record in ----
+async function readFile(zip) {
+  const bad = why => Object.assign(new Error(why), { code: 'unreadable', why });
+  if (!(zip instanceof Uint8Array)) throw bad('an answer that isn’t a file');
+  try {
+    const fit = await unzip(zip);
+    if (!fit) throw bad('a file that isn’t from a watch');
+    return readFit(fit);
+  } catch (e) { throw e.code ? e : bad('a file that couldn’t be opened'); }
+}
+async function unzip(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), isFit = x => x.length > 14 && String.fromCharCode(...x.subarray(8, 12)) === '.FIT';
+  if (isFit(b)) return b;                       // not zipped after all
+  let end = b.length - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;      // the ZIP's contents list is at its end
+  if (end < 0) throw new Error('not a ZIP');
+  for (let n = v.getUint16(end + 10, true), at = v.getUint32(end + 16, true); n--;) {
+    const how = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), name = v.getUint16(at + 28, true), from = v.getUint32(at + 42, true);
+    const start = from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true), part = b.subarray(start, start + size);
+    if (/\.fit$/i.test(new TextDecoder().decode(b.subarray(at + 46, at + 46 + name)))) {
+      const out = how === 0 ? part : new Uint8Array(await new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      if (isFit(out)) return out;
+    }
+    at += 46 + name + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+  }
+  return null;
+}
+// Takes out only what's needed. rows: [seconds with pauses left out, seconds with them in, metres]. places: where you were
+function readFit(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), stop = Math.min(b.length, b[0] + v.getUint32(4, true)), kinds = {}, rows = [], places = [];
+  let at = b[0], time = 0, first = null, paused = null, lost = 0;
+  while (at < stop) {
+    const head = b[at++], short = head & 0x80, id = short ? head >> 5 & 3 : head & 15;
+    if (!short && head & 0x40) {                // describes the messages that follow
+      const little = b[at + 1] === 0, fields = [];
+      const kind = { little, type: v.getUint16(at + 2, little), fields, size: 0 };
+      let n = b[at + 4]; at += 5;
+      for (; n--; at += 3) { fields.push([b[at], kind.size, b[at + 1]]); kind.size += b[at + 1]; }
+      if (head & 0x20) for (n = b[at++]; n--; at += 3) kind.size += b[at + 1];      // extras from Connect IQ apps, skipped
+      kinds[id] = kind; continue;
+    }
+    const kind = kinds[id];
+    if (!kind) throw new Error('not a FIT file');
+    if (at + kind.size > stop) break;           // cut short
+    const get = (field, size, signed) => {
+      const f = kind.fields.find(f => f[0] === field && f[2] === size);
+      if (!f) return null;
+      const p = at + f[1], x = size === 1 ? b[p] : signed ? v.getInt32(p, kind.little) : v.getUint32(p, kind.little);
+      return x === (size === 1 ? 0xFF : signed ? 0x7FFFFFFF : 0xFFFFFFFF) ? null : x;      // these mean 'no reading'
+    };
+    if (short) time += ((head & 31) - (time & 31) + 32) % 32; else time = get(253, 4) ?? time;
+    if (kind.type === 21 && get(0, 1) === 0) {  // the watch's timer starting or stopping
+      const what = get(1, 1);
+      if (what === 0) { first ??= time; if (paused !== null) { lost += time - paused; paused = null; } }
+      else if ([1, 4, 8, 9].includes(what)) paused ??= time;
+    }
+    if (kind.type === 20) {                     // one reading
+      first ??= time;
+      const far = get(5, 4), lat = get(0, 4, true), lon = get(1, 4, true);
+      if (far !== null) rows.push([(paused ?? time) - first - lost, time - first, far / 100]);
+      if (lat !== null && lon !== null) places.push({ lat: lat * 180 / 2 ** 31, lon: lon * 180 / 2 ** 31 });
+    }
+    at += kind.size;
+  }
+  return { rows, places };
+}
+
+// The quickest 5k and 10k anywhere inside a run. Returns null if the file's figures are missing or don't match the run
+function quickest({ rows }, run) {
+  const near = (a, b) => Math.abs(a - b) <= b * .05;
   let t, d, good = false;
-  // Garmin's running timer leaves pauses out. The others are only used if they agree with the run's time
-  for (const [name, unit] of [['sumDuration', 1], ['sumElapsedDuration', 1], ['directTimestamp', 1000]]) {
-    const ti = at(name);
-    if (ti === undefined || di === undefined) continue;
-    t = [0]; d = [0]; let first = null;
+  for (const c of [0, 1]) {                     // pauses left out, if that agrees with the run's time. Otherwise with them in
+    t = [0]; d = [0];
     rows.forEach((m, n) => {
-      if (!Number.isFinite(m?.[ti]) || !Number.isFinite(m[di])) return;
-      first ??= unit === 1 ? 0 : m[ti];
-      const now = (m[ti] - first) / unit, far = m[di];
+      const now = m[c], far = m[2];
       if (now < t.at(-1)) return;
       if (far < d.at(-1)) {                     // one reading too high would hide all those after it, so drop that one. A dip is just skipped
-        if (d.length > 1 && far >= d.at(-2) && rows[n + 1]?.[di] < d.at(-1)) { t.pop(); d.pop(); } else return;
+        if (d.length > 1 && far >= d.at(-2) && rows[n + 1]?.[2] < d.at(-1)) { t.pop(); d.pop(); } else return;
       }
       t.push(now); d.push(far);
     });
@@ -162,10 +225,7 @@ function quickest(x, run) {
 }
 // The shape of the route, in metres from its middle. Empty for a treadmill
 function routeOf(x) {
-  const real = list => list.filter(p => Number.isFinite(p?.lat) && Number.isFinite(p.lon) && (p.lat || p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
-  const at = name => x?.metricDescriptors?.find(m => m.key === name)?.metricsIndex, la = at('directLatitude'), lo = at('directLongitude');
-  let list = real(x?.geoPolylineDTO?.polyline || []);
-  if (list.length < 2 && la !== undefined && lo !== undefined) list = real((x.activityDetailMetrics || []).map(r => ({ lat: r?.metrics?.[la], lon: r?.metrics?.[lo] })));      // the same places, kept with the timings
+  let list = x.places.filter(p => (p.lat || p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
   if (list.length > 700) list = list.filter((p, i) => !(i % Math.ceil(list.length / 600)) || i === list.length - 1);
   if (list.length < 2) return [];
   const mid = f => (Math.min(...list.map(f)) + Math.max(...list.map(f))) / 2, lat = mid(p => p.lat), lon = mid(p => p.lon), m = 111320;

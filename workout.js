@@ -1,4 +1,4 @@
-// ---------- WORKOUT LOG AND PROGRESS. v3.02 ----------
+// ---------- WORKOUT LOG AND PROGRESS. v3.03 ----------
 // A workout looks like { date, start, end, parts: ['Chest'], sets: [{ x: exercise id, kg, reps }] }. No "end" means it's still going.
 // An exercise looks like { name, part, body }. body: true means bodyweight, so only reps are logged
 const PARTS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
