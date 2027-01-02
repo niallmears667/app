@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v3.08">
+<meta name="planner-version" content="v3.09">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -128,14 +128,14 @@
     <div id="fitTabs" class="full" role="group" aria-label="Fitness view"><button data-view="activity">Activity</button><button data-view="running">Running</button><button data-view="muscles">Muscles</button></div>
     <div id="running" class="full" hidden>
       <div class="runCol">
+      <section class="tile deep" id="runMonths">
+        <h2>Kilometres each month</h2>
+        <div id="monthChart"></div>
+      </section>
       <section class="tile deep" id="runLatest">
         <h2>Latest run <button class="add" id="runsGo">Refresh now</button></h2>
         <div id="runLast"></div>
         <p id="runsNote" role="status"></p>
-      </section>
-      <section class="tile deep" id="runMonths">
-        <h2>Kilometres each month</h2>
-        <div id="monthChart"></div>
       </section>
       <section class="tile deep" id="runHistory">
         <h2>Latest runs</h2>

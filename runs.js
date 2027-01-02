@@ -1,4 +1,4 @@
-// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.08 ----------
+// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.09 ----------
 // The list of runs, the fastest 5k and 10k, and the latest route. It all comes through your private relay.
 // This device only, never in backups or sync. The route is kept as metres from its own middle.
 // Where on Earth that middle is gets kept too, because the street map needs it.

@@ -3,7 +3,7 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v3.08";
+  --version:"v3.09";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --sales:#35c98f; --spent:repeating-linear-gradient(135deg,#d6ece1 0 3px,#3f6b57 3px 6px); --made:#fff;      /* money chart: plain, striped and white, so it never relies on colour alone */
@@ -312,7 +312,7 @@ header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{pos
 
 /* Reminders */
 /* Running */
-.runCol{display:contents}#runSum{order:1}#runMonths{order:2}#runBest{order:3}#runHistory{order:4}#running{display:grid;gap:12px;align-items:start}#running[hidden]{display:none}#running section{min-width:0}
+.runCol{display:contents}#runSum{order:1}#runBest{order:2}#runHistory{order:3}#running{display:grid;gap:12px;align-items:start}#running[hidden]{display:none}#running section{min-width:0}
 #running ol{list-style:none;margin:0;padding:0}#running ol li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;padding:6px 0}#running ol li+li{border-top:1px solid hsl(0 0% 100%/.12)}
 #running li div{min-width:0;overflow-wrap:anywhere}#running li small{display:block}#running li>b{flex:none;text-align:right;font-size:1.15rem;font-variant-numeric:tabular-nums}#running li>b small{font-weight:400}
 #running h3:first-child{margin-top:0}#running ol .empty{min-height:0}#running summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:.9rem}#running summary::after{content:"▾";margin-left:8px}#running details p{margin:0 0 8px}
