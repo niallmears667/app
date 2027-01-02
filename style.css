@@ -3,7 +3,7 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v3.03";
+  --version:"v3.04";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --sales:#35c98f; --spent:repeating-linear-gradient(135deg,#d6ece1 0 3px,#3f6b57 3px 6px); --made:#fff;      /* money chart: plain, striped and white, so it never relies on colour alone */
@@ -317,7 +317,10 @@ header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{pos
 #running li div{min-width:0;overflow-wrap:anywhere}#running li small{display:block}#running li>b{flex:none;text-align:right;font-size:1.15rem;font-variant-numeric:tabular-nums}#running li>b small{font-weight:400}
 #running h3:first-child{margin-top:0}#running ol .empty{min-height:0}#running summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:.9rem}#running summary::after{content:"▾";margin-left:8px}#running details p{margin:0 0 8px}
 #runStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin:12px 0 0}#runStats dt{color:var(--soft);font-size:.8rem}#runStats dd{margin:0;font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums}#runStats small{font-weight:400}
-#route{display:block;width:100%;margin-top:12px;border-radius:16px;background:hsl(0 0% 100%/.05)}#route path{fill:none;stroke:var(--glow);stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round}#route .start{fill:var(--bg);stroke:var(--ink);stroke-width:3}#route .finish{fill:var(--ink)}#route .bar{stroke:var(--ink);stroke-width:1.5}#route text{fill:var(--ink);font-size:11px}
+#route{display:block;width:100%;margin-top:12px;border-radius:16px;border:1px solid hsl(0 0% 100%/.1);background:radial-gradient(circle at 50% 42%,hsl(0 0% 100%/.07),transparent 70%),#0d0d0e}
+#route path{fill:none;stroke-linejoin:round;stroke-linecap:round}#route .grid,#route .rule{stroke:hsl(0 0% 100%/.07);stroke-width:1}#route .halo{stroke:var(--glow);stroke-width:13;opacity:.16}#route .under{stroke:#0d0d0e;stroke-width:6.5}#route .way{stroke:var(--glow);stroke-width:3.5}
+#route .km{fill:#0d0d0e;stroke:var(--glow);stroke-width:1.5}#route .start,#route .finish{fill:#fff;stroke:#0d0d0e;stroke-width:2}#route .mark,#route .north{fill:#0d0d0e}#route .north{fill:#cfc9c6}
+#route text{fill:#cfc9c6;font-size:13px}#route .num{fill:#fff;font-size:10.5px;font-weight:700;text-anchor:middle}#route .n{font-size:11px;font-weight:700}
 @media(min-width:900px){#running{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.runCol{display:grid;gap:16px;min-width:0}}
 
 #remindList li+li{border-top:1px solid hsl(0 0% 100%/.12)}#remindList .item{min-height:56px;font-weight:600}#remindList small{display:block;font-weight:400}#remindList .off .item{font-weight:400}

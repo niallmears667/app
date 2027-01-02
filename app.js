@@ -1,4 +1,4 @@
-const VERSION = 'v3.03';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v3.04';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -247,7 +247,8 @@ function fitText() {
     }
   }
 }
-addEventListener('resize', () => { if (!drag) drawCalendar(); });
+let mapWide = innerWidth;      // the route is drawn to fit, so a new width needs a new drawing. Scrolling on a phone only changes the height
+addEventListener('resize', () => { if (!drag) drawCalendar(); if (runsOpen() && innerWidth !== mapWide) { mapWide = innerWidth; drawRuns(); } });
 
 function drawCalendar() {
   const dates = weekDates(weekOffset), keys = dates.map(key), now = new Date(), nowKey = key(now);

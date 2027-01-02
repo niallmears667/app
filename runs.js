@@ -1,4 +1,4 @@
-// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.03 ----------
+// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.04 ----------
 // The list of runs, the fastest 5k and 10k, and the latest route. It all comes through your private relay.
 // This device only, never in backups or sync. The route is kept as metres from its own middle, not as a place on Earth.
 const RUNS = 'planner2027-runs';
@@ -242,17 +242,37 @@ function runRow(r, big, small) {
   what.append(r.name, el('small', '', runDay(r) + (r.indoor ? ', indoors' : '')));
   b.append(el('small', '', small)); li.append(what, b); return li;
 }
-function drawRoute(points) {
-  const W = 320, H = 220, xs = points.map(p => p[0]), ys = points.map(p => p[1]), span = a => Math.max(...a) - Math.min(...a), mid = a => (Math.max(...a) + Math.min(...a)) / 2;
-  const k = Math.min((W - 40) / Math.max(span(xs), 50), (H - 64) / Math.max(span(ys), 50)), put = ([x, y]) => [W / 2 + (x - mid(xs)) * k, H / 2 - 10 + (y - mid(ys)) * k].map(n => n.toFixed(1));
+// Drawn at the size it's shown, so the line and words stay the same size on a phone and a laptop
+function drawRoute(points, metres) {
+  const W = Math.round($('runLast').clientWidth) || 320, H = Math.round(Math.min(400, Math.max(260, W * .62))), foot = 34, edge = 30;
   const make = (tag, set, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [a, v] of Object.entries(set)) e.setAttribute(a, v); if (text) e.textContent = text; return e; };
+  // Takes the GPS wobble out: each point moves towards its neighbours. The two ends stay put
+  let line = points;
+  for (let n = 0; n < 2; n++) line = line.map((p, i) => i && i < line.length - 1 ? [0, 1].map(c => (line[i - 1][c] + 2 * p[c] + line[i + 1][c]) / 4) : p);
+  const range = c => { const v = line.map(p => p[c]), lo = Math.min(...v), hi = Math.max(...v); return [hi - lo, (hi + lo) / 2]; }, [wide, midX] = range(0), [tall, midY] = range(1);
+  const k = Math.min((W - edge * 2) / Math.max(wide, 50), (H - foot - edge * 2) / Math.max(tall, 50)), cx = W / 2, cy = (H - foot) / 2;
+  const at = line.map(([x, y]) => [cx + (x - midX) * k, cy + (y - midY) * k]), f = n => n.toFixed(1), xy = p => f(p[0]) + ' ' + f(p[1]);
+  // Curves through the halfway points, so corners are rounded
+  const way = 'M' + xy(at[0]) + at.slice(1, -1).map((p, i) => 'Q' + xy(p) + ' ' + xy([0, 1].map(c => (p[c] + at[i + 2][c]) / 2))).join('') + 'L' + xy(at.at(-1));
   const svg = make('svg', { id: 'route', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'The shape of your latest run, with north at the top' });
-  const [sx, sy] = put(points[0]), [fx, fy] = put(points.at(-1)), bar = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10].find(n => n * k <= 90) || 10, y = H - 14;
-  svg.append(make('path', { d: 'M' + points.map(p => put(p).join(' ')).join('L') }),
-    make('rect', { class: 'finish', x: fx - 7, y: fy - 7, width: 14, height: 14, rx: 2 }), make('circle', { class: 'start', cx: sx, cy: sy, r: 4.5 }),
-    make('circle', { class: 'start', cx: 18, cy: y - 4, r: 4.5 }), make('text', { x: 28, y }, 'Start'),
-    make('rect', { class: 'finish', x: 62, y: y - 10, width: 12, height: 12, rx: 2 }), make('text', { x: 79, y }, 'Finish'),
-    make('path', { class: 'bar', d: 'M' + (W - 14 - bar * k).toFixed(1) + ' ' + (y - 8) + 'v5H' + (W - 14) + 'v-5' }), make('text', { x: W - 20 - bar * k, y, 'text-anchor': 'end' }, bar >= 1000 ? bar / 1000 + ' km' : bar + ' m'));
+  const square = [10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10].find(n => n * k <= 96) || 10, gap = square * k; let grid = '';
+  for (let x = cx % gap; x < W; x += gap) grid += 'M' + f(x) + ' 0V' + (H - foot);
+  for (let y = cy % gap; y < H - foot; y += gap) grid += 'M0 ' + f(y) + 'H' + W;
+  svg.append(make('path', { class: 'grid', d: grid }), make('path', { class: 'halo', d: way }), make('path', { class: 'under', d: way }), make('path', { class: 'way', d: way }));
+  // A number at each kilometre, left out where it would cover something
+  const busy = [at[0], at.at(-1)], every = [1, 2, 5, 10, 20, 50].find(n => metres / 1000 / n <= 12) || 100, far = [0];
+  for (let i = 1; i < line.length; i++) far.push(far[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  for (let km = every; km * 1000 < metres; km += every) {
+    const need = km * 1000 / metres * far.at(-1), i = Math.max(1, far.findIndex(d => d >= need)), part = (need - far[i - 1]) / (far[i] - far[i - 1] || 1), p = [0, 1].map(c => at[i - 1][c] + (at[i][c] - at[i - 1][c]) * part);
+    if (busy.some(b => Math.hypot(b[0] - p[0], b[1] - p[1]) < 22)) continue;
+    busy.push(p); svg.append(make('circle', { class: 'km', cx: f(p[0]), cy: f(p[1]), r: 9 }), make('text', { class: 'num', x: f(p[0]), y: f(p[1] + 3.7) }, String(km)));
+  }
+  const pin = (x, y, end) => [make('circle', { class: end ? 'finish' : 'start', cx: f(x), cy: f(y), r: 8 }), make('path', { class: 'mark', d: end ? 'M' + f(x - 2.8) + ' ' + f(y - 2.8) + 'h5.6v5.6h-5.6z' : 'M' + f(x - 2.2) + ' ' + f(y - 3.8) + 'l6 3.8l-6 3.8z' })];
+  const y = H - foot / 2;
+  svg.append(...pin(...at.at(-1), true), ...pin(...at[0], false), make('path', { class: 'rule', d: 'M0 ' + (H - foot) + 'H' + W }),
+    ...pin(20, y, false), make('text', { x: 34, y: y + 4.5 }, 'Start'), ...pin(84, y, true), make('text', { x: 98, y: y + 4.5 }, 'Finish'),
+    make('text', { x: W - 14, y: y + 4.5, 'text-anchor': 'end' }, 'Squares are ' + (square >= 1000 ? square / 1000 + ' km' : square + ' m')),
+    make('path', { class: 'north', d: 'M' + (W - 20) + ' 12l5 12l-5 -3l-5 3z' }), make('text', { class: 'n', x: W - 20, y: 37, 'text-anchor': 'middle' }, 'N'));
   return svg;
 }
 function drawRuns() {
@@ -274,7 +294,7 @@ function drawRuns() {
   if (last.climb) stat('Climb', last.climb + ' m');
   const route = d.route?.id === last.id ? d.route.at : null;
   top.replaceChildren(el('b', '', last.name), el('p', '', runDay(last) + ' at ' + last.time + (last.indoor ? ', indoors' : '')), stats,
-    route?.length ? drawRoute(route) : el('p', 'empty', route ? 'This run has no route, because GPS was off.' : runSkip.has(last.id) || last.bad >= 3 ? 'Garmin’s route for this run couldn’t be read. It sent ' + (d.said.latest || 'nothing') + '.' : runsError ? 'The route hasn’t loaded yet.' : 'Getting the route…'));
+    route?.length ? drawRoute(route, last.metres) : el('p', 'empty', route ? 'This run has no route, because GPS was off.' : runSkip.has(last.id) || last.bad >= 3 ? 'Garmin’s route for this run couldn’t be read. It sent ' + (d.said.latest || 'nothing') + '.' : runsError ? 'The route hasn’t loaded yet.' : 'Getting the route…'));
 
   const long = d.runs.filter(x => x.metres >= 5000), unread = long.filter(x => !x.got && (runSkip.has(x.id) || x.bad >= 3)).length, left = long.filter(x => !x.got).length - unread;
   for (const [id, f, metres] of [['best5', 'f5', 5000], ['best10', 'f10', 10000]]) {

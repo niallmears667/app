@@ -1,4 +1,4 @@
-// ---------- YOUR PHONE'S CALENDAR, READ-ONLY. v3.03 ----------
+// ---------- YOUR PHONE'S CALENDAR, READ-ONLY. v3.04 ----------
 // Your calendar's private link lives in your Cloudflare relay. The relay passes the calendar on, and it's read here.
 // Only titles, dates and times are kept, on this device only: never in backups, sync or the code.
 const PHONE = 'planner2027-phone-calendar';
