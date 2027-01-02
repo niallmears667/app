@@ -3,7 +3,7 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v3.05";
+  --version:"v3.06";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --sales:#35c98f; --spent:repeating-linear-gradient(135deg,#d6ece1 0 3px,#3f6b57 3px 6px); --made:#fff;      /* money chart: plain, striped and white, so it never relies on colour alone */
