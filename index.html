@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v3.04">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
+<meta name="planner-version" content="v3.05">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -131,6 +131,7 @@
       <section class="tile deep" id="runLatest">
         <h2>Latest run <button class="add" id="runsGo">Refresh now</button></h2>
         <div id="runLast"></div>
+        <div id="streetsBox" hidden><label><input type="checkbox" id="streets" aria-describedby="streetsNote">Show streets</label><small id="streetsNote"></small></div>
         <p id="runsNote" role="status"></p>
       </section>
       <section class="tile deep" id="runHistory">
@@ -152,7 +153,7 @@
         <details><summary>How this is worked out</summary>
           <p>Runs come from your Garmin watch. A distance you type into Activity isn’t listed here.</p>
           <p>Fastest 5k and 10k are your quickest stretch of that length inside any run, so a 5k within a longer run counts. Garmin’s own times are used where it shares them, and the rest are worked out here. Time while your watch was paused is left out. A run your watch measured as just under 5 km, such as 4.98 km, doesn’t count.</p>
-          <p>The route comes from the file your watch recorded. It’s drawn on this device without a street map, so no map company sees where you run. Your runs are kept on this device only.</p>
+          <p>The route comes from the file your watch recorded. It’s drawn on this device. If you turn on Show streets, the street map behind it comes from OpenStreetMap, which then sees the area, your internet address and this planner’s web address. It doesn’t get your route, times or name. Your runs are kept on this device only.</p>
           <p id="runsSaid"></p>
         </details>
       </section>

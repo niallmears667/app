@@ -1,4 +1,4 @@
-const VERSION = 'v3.04';   // change it in every file that mentions it, or the update won't install
+const VERSION = 'v3.05';   // change it in every file that mentions it, or the update won't install
 
 // ---------- 1. YOUR DATA ----------
 // Everything you type lives in "s". Same storage name and shape as the original planner.
@@ -1213,6 +1213,7 @@ document.addEventListener('click', e => {
 
 // ---------- 5. BUTTONS AND BOXES ----------
 $('runsGo').onclick = () => relay() ? syncRuns() : $('garminSetup').click();
+$('streets').onchange = e => setStreets(e.target.checked);
 $('runsMore').onclick = () => { runsShown += 10; drawRuns(); };
 $('garminGo').onclick = $('stepsSync').onclick = syncGarmin;
 $('garminSetup').onclick = () => {

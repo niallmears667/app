@@ -1,4 +1,4 @@
-// ---------- IS EVERYTHING THE SAME VERSION? v3.04 ----------
+// ---------- IS EVERYTHING THE SAME VERSION? v3.05 ----------
 // If a slow connection mixed old and new files, this opens the planner again once the new version is ready.
 // Updates also arrive by themselves while the planner is open, and wait until you're not in the middle of something.
 (() => {

@@ -2,7 +2,7 @@
 // It keeps one complete copy of the app and always uses that copy, so old and new files never mix.
 // When there's a new version, it downloads all of it, checks it, and only then switches over.
 // It only stores the app's files, never your entries.
-const VERSION = 'v3.04';       // must match app.js, index.html, style.css, theme.js, sync.js, workout.js, muscles.js, runs.js, calendar.js, reminders.js and check.js
+const VERSION = 'v3.05';       // must match app.js, index.html, style.css, theme.js, sync.js, workout.js, muscles.js, runs.js, calendar.js, reminders.js and check.js
 const CACHE = 'planner-' + VERSION;
 const MARKED = ['index.html', 'style.css', 'theme.js', 'app.js', 'sync.js', 'workout.js', 'muscles.js', 'runs.js', 'calendar.js', 'reminders.js', 'check.js'];
 const FILES = [...MARKED, 'manifest.webmanifest', 'figure.bin', 'fonts/barlow-condensed-700.woff2',
