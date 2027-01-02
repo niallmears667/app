@@ -3,7 +3,7 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v3.01";
+  --version:"v3.02";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --sales:#35c98f; --spent:repeating-linear-gradient(135deg,#d6ece1 0 3px,#3f6b57 3px 6px); --made:#fff;      /* money chart: plain, striped and white, so it never relies on colour alone */
@@ -312,13 +312,13 @@ header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{pos
 
 /* Reminders */
 /* Running */
-#running{display:grid;gap:12px;align-items:start}#running[hidden]{display:none}#running section{min-width:0}
+.runCol{display:contents}#runMonths{order:1}#runBest{order:2}#runHistory{order:3}#running{display:grid;gap:12px;align-items:start}#running[hidden]{display:none}#running section{min-width:0}
 #running ol{list-style:none;margin:0;padding:0}#running ol li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;padding:6px 0}#running ol li+li{border-top:1px solid hsl(0 0% 100%/.12)}
 #running li div{min-width:0;overflow-wrap:anywhere}#running li small{display:block}#running li>b{flex:none;text-align:right;font-size:1.15rem;font-variant-numeric:tabular-nums}#running li>b small{font-weight:400}
 #running h3:first-child{margin-top:0}#running ol .empty{min-height:0}#running summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:.9rem}#running summary::after{content:"▾";margin-left:8px}#running details p{margin:0 0 8px}
 #runStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin:12px 0 0}#runStats dt{color:var(--soft);font-size:.8rem}#runStats dd{margin:0;font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums}#runStats small{font-weight:400}
 #route{display:block;width:100%;margin-top:12px;border-radius:16px;background:hsl(0 0% 100%/.05)}#route path{fill:none;stroke:var(--glow);stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round}#route .start{fill:var(--bg);stroke:var(--ink);stroke-width:3}#route .finish{fill:var(--ink)}#route .bar{stroke:var(--ink);stroke-width:1.5}#route text{fill:var(--ink);font-size:11px}
-@media(min-width:900px){#running{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;grid-template-rows:auto 1fr}#runBest{grid-column:2;grid-row:1/3}}
+@media(min-width:900px){#running{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.runCol{display:grid;gap:16px;min-width:0}}
 
 #remindList li+li{border-top:1px solid hsl(0 0% 100%/.12)}#remindList .item{min-height:56px;font-weight:600}#remindList small{display:block;font-weight:400}#remindList .off .item{font-weight:400}
 .switch{flex:none;width:54px;height:32px;min-height:32px;padding:0;border-radius:16px;position:relative;margin:6px 0 6px 10px}.switch::before{content:"";position:absolute;inset:-7px 0}

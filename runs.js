@@ -1,4 +1,4 @@
-// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.01 ----------
+// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.02 ----------
 // The list of runs, the fastest 5k and 10k, and the latest route. It all comes through your private relay.
 // This device only, never in backups or sync. The route is kept as metres from its own middle, not as a place on Earth.
 const RUNS = 'planner2027-runs';
@@ -8,7 +8,10 @@ let runsBusy = false, runsError = '', runsTried = 0, runsShown = 5, runTimer = 0
 const runSkip = new Set();                    // runs that couldn't be read since you opened the planner
 let runStore = null;
 function runData() {
-  if (!runStore) { try { runStore = JSON.parse(localStorage.getItem(RUNS)); } catch (e) { } if (!Array.isArray(runStore?.runs)) runStore = { runs: [], at: 0, full: false, route: null }; }
+  if (!runStore) { try { runStore = JSON.parse(localStorage.getItem(RUNS)); } catch (e) { } if (!Array.isArray(runStore?.runs)) runStore = { runs: [] };
+    // An older copy is read again, to pick up Garmin's own fastest times
+    if (runStore.v !== 2) runStore = { v: 2, runs: runStore.runs.map(({ got, bad, f5, f10, ...r }) => r), at: 0, full: false, route: null, said: {} };
+  }
   return runStore;
 }
 function keepRuns() { try { localStorage.setItem(RUNS, JSON.stringify(runStore)); } catch (e) { runsError = 'This device is out of storage space, so your runs will load again next time.'; } }
@@ -41,26 +44,49 @@ async function syncRuns() {
   clearTimeout(runTimer);
   runsBusy = true; runsError = ''; runsTried = Date.now(); drawRuns();
   try {
-    const d = runData(), to = key(new Date()), from = d.full ? key(addDays(new Date(), -28)) : '', found = new Map();
+    const d = runData(), to = key(new Date()), from = d.full ? key(addDays(new Date(), -28)) : '', found = new Map(); let withTimes = 0, fresh = !d.full;
     const old = new Map(d.runs.map(r => [r.id, r]));
     for (let start = 0, more = true; more; start += 50) {
       const page = await askRuns('/runs?' + (from && 'from=' + from + '&to=' + to + '&') + 'start=' + start);
       if (!Array.isArray(page.runs)) throw new Error('The relay’s answer couldn’t be read.');
       for (const r of page.runs) {
         const was = old.get(r.id), same = was && was.metres === r.metres && was.secs === r.secs;
-        found.set(r.id, same ? { ...r, got: was.got, f5: was.f5, f10: was.f10, bad: was.bad } : r);      // a changed run is checked again
+        const { best5, best10, ...run } = r, keep = same ? { got: was.got, f5: was.f5, f10: was.f10, bad: was.bad } : {};      // a changed run is checked again
+        if (believable('f5', best5, r)) { keep.f5 = best5; if (r.metres < 10000) keep.got = true; }
+        if (believable('f10', best10, r)) { keep.f10 = best10; if (keep.f5) keep.got = true; }
+        if (best5) withTimes++;
+        if (!was) fresh = true;
+        found.set(r.id, { ...run, ...keep });
       }
       more = page.more === true && start < 20000;
       d.runs = [...new Map([...d.runs, ...found.values()].map(r => [r.id, r])).values()].sort(newestFirst);
       drawRuns();
     }
     if (found.size) d.runs = d.runs.filter(r => found.has(r.id) || r.day < from);        // gone from Garmin. An empty answer never wipes anything
+    d.said.list = withTimes + ' of ' + found.size + ' runs';
+    if (fresh) await garminRecords(d);
     d.full = true; d.at = Date.now();
     keepRuns();
   } catch (e) { runsError = e.message; }
   runsBusy = false; drawRuns();
   if (!runsError) checkSoon(0);
 }
+// Garmin's own 5k and 10k records. If it won't share them, the sums below still find them
+async function garminRecords(d) {
+  try {
+    const { records } = await askRuns('/records'); let used = 0;
+    for (const x of Array.isArray(records) ? records : []) {
+      const run = d.runs.find(r => r.id === x.run), f = x.km === 5 ? 'f5' : 'f10';
+      if (run && believable(f, x.secs, run)) { run[f] = x.secs; used++; }
+    }
+    d.said.records = used + ' of ' + (records?.length ?? 0) + ' used';
+  } catch (e) {
+    if (e.code !== 'garmin' && e.code !== 'unreadable') throw e;
+    d.said.records = e.status ? 'code ' + e.status : 'no usable answer';
+  }
+}
+const believable = (f, secs, run) => secs >= QUICKEST[f][1] && secs <= run.secs + 5 && run.metres >= QUICKEST[f][0] * .99;
+
 // When you open the tab or come back to it, and every 5 minutes while it's on screen
 function autoRuns() {
   const r = relay(), now = Date.now();
@@ -84,11 +110,13 @@ async function checkRun() {
   try {
     const x = await askRuns('/run?id=' + r.id + (map ? '&map=1' : ''));
     const best = quickest(x, r), route = map ? routeOf(x) : [];
+    d.said.detail = (x?.activityDetailMetrics?.length || 0) + ' timings, ' + (x?.geoPolylineDTO?.polyline?.length || 0) + ' route points' + (best ? '' : ', times not usable (' + ((x?.metricDescriptors || []).map(m => m.key).filter(k => /^sum(Dur|Dis|Ela)|Timestamp/.test(k)).join(', ') || 'no clock') + ')');
     if (map && (best || route.length)) d.route = { id: r.id, at: route };      // nothing at all means Garmin isn't ready yet, not that GPS was off
-    if (best) Object.assign(r, best, { got: true }); else if (r.metres >= 5000 || !route.length) unread(r);
+    if (map) d.said.latest = d.said.detail;
+    if (best) Object.assign(r, { ...best, ...(r.f5 && { f5: r.f5 }), ...(r.f10 && { f10: r.f10 }), got: true }); else if (r.metres >= 5000 || !route.length) unread(r);
     keepRuns();
   } catch (e) {
-    if (e.code === 'unreadable' || e.status === 404) { unread(r); keepRuns(); }
+    if (e.code === 'unreadable' || e.status === 404) { d.said.detail = e.status ? 'code ' + e.status : 'an answer that couldn’t be read'; if (map) d.said.latest = d.said.detail; unread(r); keepRuns(); }
     else { runsError = e.message; runsTried = Date.now(); }
   }
   runsBusy = false; drawRuns();
@@ -98,12 +126,27 @@ function unread(r) { runSkip.add(r.id); r.bad = (r.bad || 0) + 1; }      // trie
 
 // The quickest 5k and 10k anywhere inside a run. Returns null if Garmin's figures are missing or don't match the run
 function quickest(x, run) {
-  const at = name => x?.metricDescriptors?.find(m => m.key === name)?.metricsIndex, ti = at('sumDuration'), di = at('sumDistance');
-  if (ti === undefined || di === undefined || !Array.isArray(x.activityDetailMetrics)) return null;
-  const t = [0], d = [0];
-  for (const { metrics: m } of x.activityDetailMetrics) if (Number.isFinite(m?.[ti]) && Number.isFinite(m[di]) && m[ti] >= t.at(-1) && m[di] >= d.at(-1)) { t.push(m[ti]); d.push(m[di]); }
-  const near = (a, b) => Math.abs(a - b) <= b * .05;
-  if (t.length < 10 || !near(d.at(-1), run.metres) || !near(t.at(-1), run.secs)) return null;
+  const at = name => x?.metricDescriptors?.find(m => m.key === name)?.metricsIndex, di = at('sumDistance');
+  const near = (a, b) => Math.abs(a - b) <= b * .05, rows = Array.isArray(x?.activityDetailMetrics) ? x.activityDetailMetrics.map(r => r?.metrics) : [];
+  let t, d, good = false;
+  // Garmin's running timer leaves pauses out. The others are only used if they agree with the run's time
+  for (const [name, unit] of [['sumDuration', 1], ['sumElapsedDuration', 1], ['directTimestamp', 1000]]) {
+    const ti = at(name);
+    if (ti === undefined || di === undefined) continue;
+    t = [0]; d = [0]; let first = null;
+    rows.forEach((m, n) => {
+      if (!Number.isFinite(m?.[ti]) || !Number.isFinite(m[di])) return;
+      first ??= unit === 1 ? 0 : m[ti];
+      const now = (m[ti] - first) / unit, far = m[di];
+      if (now < t.at(-1)) return;
+      if (far < d.at(-1)) {                     // one reading too high would hide all those after it, so drop that one. A dip is just skipped
+        if (d.length > 1 && far >= d.at(-2) && rows[n + 1]?.[di] < d.at(-1)) { t.pop(); d.pop(); } else return;
+      }
+      t.push(now); d.push(far);
+    });
+    if (good = t.length >= 10 && near(d.at(-1), run.metres) && near(t.at(-1), run.secs)) break;
+  }
+  if (!good) return null;
   const scale = run.metres / d.at(-1), out = {};
   for (const [name, [metres, tooQuick]] of Object.entries(QUICKEST)) {
     const need = metres / scale; let best = Infinity;
@@ -119,7 +162,11 @@ function quickest(x, run) {
 }
 // The shape of the route, in metres from its middle. Empty for a treadmill
 function routeOf(x) {
-  const list = (x?.geoPolylineDTO?.polyline || []).filter(p => Number.isFinite(p?.lat) && Number.isFinite(p.lon) && (p.lat || p.lon) && p.valid !== false);
+  const real = list => list.filter(p => Number.isFinite(p?.lat) && Number.isFinite(p.lon) && (p.lat || p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
+  const at = name => x?.metricDescriptors?.find(m => m.key === name)?.metricsIndex, la = at('directLatitude'), lo = at('directLongitude');
+  let list = real(x?.geoPolylineDTO?.polyline || []);
+  if (list.length < 2 && la !== undefined && lo !== undefined) list = real((x.activityDetailMetrics || []).map(r => ({ lat: r?.metrics?.[la], lon: r?.metrics?.[lo] })));      // the same places, kept with the timings
+  if (list.length > 700) list = list.filter((p, i) => !(i % Math.ceil(list.length / 600)) || i === list.length - 1);
   if (list.length < 2) return [];
   const mid = f => (Math.min(...list.map(f)) + Math.max(...list.map(f))) / 2, lat = mid(p => p.lat), lon = mid(p => p.lon), m = 111320;
   return list.map(p => [Math.round((p.lon - lon) * m * Math.cos(lat * Math.PI / 180)), Math.round((lat - p.lat) * m)]);
@@ -154,7 +201,7 @@ function drawRuns() {
   if (!on || tab !== 'fitness') return;
   const d = runData(), r = relay(), last = d.runs[0];
   $('runsGo').textContent = r ? 'Refresh now' : 'Connect Garmin'; $('runsGo').disabled = runsBusy && !d.at;
-  $('runBest').hidden = $('runHistory').hidden = !last;
+  $('runBest').hidden = $('runHistory').hidden = $('runMonths').hidden = !last;
   const when = d.at ? 'Last updated ' + garminTime(d.at) + '.' : '', later = r?.wait > Date.now() ? ' Next automatic try at ' + garminTime(r.wait) + '.' : '';
   $('runsNote').textContent = !r ? 'Connect Garmin to see your runs here.' : runsError ? runsError + ' ' + when + later : !d.full ? (runsBusy ? 'Getting your runs from Garmin…' + (last ? ' ' + d.runs.length + ' so far.' : '') : later.trim()) : (last ? '' : 'Garmin has no runs yet. ') + when + later;
   const top = $('runLast');
@@ -167,7 +214,7 @@ function drawRuns() {
   if (last.climb) stat('Climb', last.climb + ' m');
   const route = d.route?.id === last.id ? d.route.at : null;
   top.replaceChildren(el('b', '', last.name), el('p', '', runDay(last) + ' at ' + last.time + (last.indoor ? ', indoors' : '')), stats,
-    route?.length ? drawRoute(route) : el('p', 'empty', route ? 'This run has no route, because GPS was off.' : runSkip.has(last.id) || last.bad >= 3 ? 'Garmin’s route for this run couldn’t be read.' : runsError ? 'The route hasn’t loaded yet.' : 'Getting the route…'));
+    route?.length ? drawRoute(route) : el('p', 'empty', route ? 'This run has no route, because GPS was off.' : runSkip.has(last.id) || last.bad >= 3 ? 'Garmin’s route for this run couldn’t be read. It sent ' + (d.said.latest || 'nothing') + '.' : runsError ? 'The route hasn’t loaded yet.' : 'Getting the route…'));
 
   const long = d.runs.filter(x => x.metres >= 5000), unread = long.filter(x => !x.got && (runSkip.has(x.id) || x.bad >= 3)).length, left = long.filter(x => !x.got).length - unread;
   for (const [id, f, metres] of [['best5', 'f5', 5000], ['best10', 'f10', 10000]]) {
@@ -176,6 +223,12 @@ function drawRuns() {
   }
   $('bestLong').replaceChildren(...[...d.runs].sort((a, b) => b.metres - a.metres).slice(0, 3).map(x => runRow(x, kmOf(x.metres), clock(x.secs))));
   $('bestNote').textContent = [left ? 'Checked ' + (long.length - left) + ' of ' + long.length + ' longer runs, so the fastest times may still change. This carries on while this tab is open.' : '', unread ? plural(unread, 'run') + ' couldn’t be read, so ' + (unread === 1 ? 'it isn’t' : 'they aren’t') + ' in the fastest times.' : ''].filter(Boolean).join(' ');
+  $('runsSaid').textContent = 'What Garmin sent, for fixing problems. Fastest times: ' + (d.said.list || 'not asked yet') + '. Records: ' + (d.said.records || 'not asked yet') + '. Last run checked: ' + (d.said.detail || 'none yet') + '.';
+  const now = new Date();
+  chart('monthChart', Array.from({ length: 12 }, (_, i) => {
+    const m = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1), mine = d.runs.filter(x => x.day.startsWith(key(m).slice(0, 7))), km = mine.reduce((n, x) => n + x.metres, 0) / 1000;
+    return { label: m.toLocaleDateString('en-GB', { month: 'short' }).slice(0, 3), name: m.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) + ', ' + plural(mine.length, 'run'), values: [km], text: km.toFixed(1) + ' km' };
+  }), { empty: 'No runs in the last 12 months.' });
   $('runRows').replaceChildren(...d.runs.slice(0, runsShown).map(x => runRow(x, kmOf(x.metres), clock(x.secs) + ' · ' + paceOf(x.secs, x.metres))));
   $('runsMore').parentNode.hidden = d.runs.length <= runsShown;
 }
