@@ -3,7 +3,7 @@
    These are the Green theme. theme.js changes them for the others, and section 7 restyles the cards. */
 :root{
   color-scheme:dark;
-  --version:"v3.07";
+  --version:"v3.08";
   --h:150;  --sat:1;    /* tiles, glow and text */
   --bh:150; --bsat:1;   /* the page background */
   --sales:#35c98f; --spent:repeating-linear-gradient(135deg,#d6ece1 0 3px,#3f6b57 3px 6px); --made:#fff;      /* money chart: plain, striped and white, so it never relies on colour alone */
@@ -312,10 +312,15 @@ header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{pos
 
 /* Reminders */
 /* Running */
-.runCol{display:contents}#runMonths{order:1}#runBest{order:2}#runHistory{order:3}#running{display:grid;gap:12px;align-items:start}#running[hidden]{display:none}#running section{min-width:0}
+.runCol{display:contents}#runSum{order:1}#runMonths{order:2}#runBest{order:3}#runHistory{order:4}#running{display:grid;gap:12px;align-items:start}#running[hidden]{display:none}#running section{min-width:0}
 #running ol{list-style:none;margin:0;padding:0}#running ol li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;padding:6px 0}#running ol li+li{border-top:1px solid hsl(0 0% 100%/.12)}
 #running li div{min-width:0;overflow-wrap:anywhere}#running li small{display:block}#running li>b{flex:none;text-align:right;font-size:1.15rem;font-variant-numeric:tabular-nums}#running li>b small{font-weight:400}
 #running h3:first-child{margin-top:0}#running ol .empty{min-height:0}#running summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:.9rem}#running summary::after{content:"▾";margin-left:8px}#running details p{margin:0 0 8px}
+#sumBy{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}#sumBy [aria-pressed=true]{background:var(--fill,var(--glow));color:var(--on-glow);border-color:transparent}
+#runSum .weeknav{align-items:center;margin-bottom:4px}#sumWhen{flex:1;text-align:center;color:var(--ink)}#runSum .weeknav button{width:48px}#runSum .weeknav :disabled{opacity:.35}
+.sums{margin:0}.sums>div{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;padding:6px 0}.sums>div+div{border-top:1px solid hsl(0 0% 100%/.12)}.sums dt{min-width:0}.sums dd{margin:0;flex:none;max-width:62%;text-align:right;font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+.sums .change{display:block;font-size:.82rem;font-weight:500;color:var(--soft)}.sums .better{color:#7be3a1}.sums .worse{color:#ff9d94}
+#runSum h3{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 4px}#sumBand{min-width:0;flex:0 1 190px}#paceHead{margin:10px 0 0}#paceHead[hidden]{display:none}
 #runStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin:12px 0 0}#runStats dt{color:var(--soft);font-size:.8rem}#runStats dd{margin:0;font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums}#runStats small{font-weight:400}
 #routeMap{position:relative;overflow:hidden;margin-top:12px;border-radius:16px;box-shadow:inset 0 0 0 1px hsl(0 0% 100%/.1);background:radial-gradient(circle at 50% 42%,hsl(0 0% 100%/.07),transparent 70%),#0d0d0e}#route{position:relative;display:block;width:100%;pointer-events:none}
 #routeMap .tiles{position:absolute;inset:0 0 auto;overflow:hidden;filter:invert(1) hue-rotate(180deg) saturate(.45) brightness(.8) contrast(.9)}#routeMap .tiles img{position:absolute;max-width:none}
@@ -335,11 +340,11 @@ header.bare{padding-top:calc(env(safe-area-inset-top) + 12px)}header.bare h1{pos
 /* Progress */
 #progKinds{display:flex;gap:6px;margin:10px 0}#progKinds button{flex:1;padding:4px 6px;font-size:.85rem;line-height:1.15}
 #progKinds [aria-pressed=true]{background:var(--glow);color:var(--on-glow)}
-#progChart svg{display:block;width:100%;margin-top:8px;touch-action:pan-y;cursor:pointer;overflow:visible}
-#progChart .grid{stroke:hsl(var(--h) calc(60%*var(--sat)) 80%/.2)}#progChart .here{stroke:hsl(var(--h) calc(60%*var(--sat)) 80%/.45);stroke-dasharray:3 4}
-#progChart .trend{fill:none;stroke:var(--glow);stroke-width:2;stroke-linejoin:round}
-#progChart .dot{fill:var(--glow);stroke:hsl(var(--h) calc(70%*var(--sat)) 9%);stroke-width:2}#progChart .on{fill:#fff}
-#progChart text{fill:var(--soft);font-size:11px}
+:is(#progChart,#paceChart) svg{display:block;width:100%;margin-top:8px;touch-action:pan-y;cursor:pointer;overflow:visible}
+:is(#progChart,#paceChart) .grid{stroke:hsl(var(--h) calc(60%*var(--sat)) 80%/.2)}:is(#progChart,#paceChart) .here{stroke:hsl(var(--h) calc(60%*var(--sat)) 80%/.45);stroke-dasharray:3 4}
+:is(#progChart,#paceChart) .trend{fill:none;stroke:var(--glow);stroke-width:2;stroke-linejoin:round}
+:is(#progChart,#paceChart) .dot{fill:var(--glow);stroke:hsl(var(--h) calc(70%*var(--sat)) 9%);stroke-width:2}:is(#progChart,#paceChart) .on{fill:#fff}
+:is(#progChart,#paceChart) text{fill:var(--soft);font-size:11px}
 #progStats{width:100%;border-collapse:collapse;margin-top:14px;font-variant-numeric:tabular-nums}
 #progStats th,#progStats td{text-align:left;vertical-align:top;padding:8px 8px 8px 0;font-weight:600}#progStats thead th{font-size:.8rem;font-weight:500;color:var(--soft);padding-top:0}
 #progStats tbody tr{border-top:1px solid hsl(var(--h) calc(100%*var(--sat)) 81%/.16)}#progStats tbody th{font-weight:500;font-size:.9rem}#progStats small{display:block;font-size:.78rem}
@@ -508,7 +513,7 @@ dialog input::-webkit-date-and-time-value{text-align:left}
 [data-look=dark] .qgoal.over .track i{background:#ff7b7b}
 [data-look=dark] .glass{background:hsl(0 0% 100%/.12)}[data-look=dark] .glass i{background:linear-gradient(var(--glow),var(--hot))}
 [data-look=dark] .bars i{background:linear-gradient(var(--glow),var(--hot));opacity:.6}[data-look=dark] .bars [aria-pressed=true] i{opacity:1}[data-look=dark] .bars button[aria-pressed=true]{background:hsl(0 0% 100%/.13)!important}
-[data-look=dark] .plot .line{background:hsl(0 0% 100%/.13)}[data-look=dark] #progChart .grid{stroke:hsl(0 0% 100%/.13)}[data-look=dark] #progChart .dot{stroke:#0c0807}
+[data-look=dark] .plot .line{background:hsl(0 0% 100%/.13)}[data-look=dark] :is(#progChart,#paceChart) .grid{stroke:hsl(0 0% 100%/.13)}[data-look=dark] :is(#progChart,#paceChart) .dot{stroke:#0c0807}
 [data-look=dark] .scale i{background:linear-gradient(90deg,#4a4543,var(--hot),var(--glow))}
 [data-look=dark] .badge{border-color:hsl(0 0% 100%/.16)}[data-look=dark] .badge.on{background:var(--fill);color:var(--on-glow);border-color:var(--halo);box-shadow:0 0 20px var(--edge)}
 [data-look=dark] .week .d,[data-look=dark] #week button.d{background:var(--fill);color:var(--on-glow);box-shadow:0 0 12px var(--edge)}

@@ -1,4 +1,4 @@
-// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.07 ----------
+// ---------- RUNNING: YOUR RUNS FROM GARMIN. v3.08 ----------
 // The list of runs, the fastest 5k and 10k, and the latest route. It all comes through your private relay.
 // This device only, never in backups or sync. The route is kept as metres from its own middle.
 // Where on Earth that middle is gets kept too, because the street map needs it.
@@ -305,13 +305,100 @@ function routeMap(route, metres) {
   if (now !== mapFor || !mapKept) { mapKept = drawRoute(route.at, metres, route.mid); mapFor = now; }
   return mapKept;
 }
+// ---- Running stats: a week, month or year against the one before ----
+const BANDS = [['Under 3 km', 0], ['3 to under 7 km', 3000], ['7 to under 12 km', 7000], ['12 to under 18 km', 12000], ['18 km or more', 18000]];
+// Goes by the distance as it's shown, so a run shown as 3.00 km counts as 3 km
+const bandOf = r => { const m = Math.round(r.metres / 10) * 10; return BANDS.findLastIndex(b => m >= b[1]); };
+const NOTHING = 'Not enough data yet';
+let sumBy = 'month', sumBack = 0, sumBand = null, paceAt = null;
+// The period 'back' steps ago and the one before it. An unfinished one is compared with the same number of days
+function periods(by, back, today = new Date()) {
+  const y = today.getFullYear(), m = today.getMonth();
+  const start = n => by === 'week' ? addDays(today, -((today.getDay() + 6) % 7) - n * 7) : by === 'month' ? new Date(y, m - n, 1) : new Date(y - n, 0, 1);
+  const from = start(back), end = addDays(start(back - 1), -1), now = addDays(today, 0), part = end > now, to = part ? now : end, before = start(back + 1), last = addDays(from, -1);
+  const days = Math.round((to - from) / 864e5) + 1, same = addDays(before, days - 1);      // rounding copes with the clocks changing
+  return { from, to, part, before, until: part && same < last ? same : last };
+}
+const runsIn = (list, a, b) => { const x = key(a), y = key(b); return list.filter(r => r.day >= x && r.day <= y); };
+// Average pace is all the time divided by all the distance. Average heart rate counts longer runs for more
+function sums(list) {
+  const add = (l, f) => l.reduce((n, r) => n + f(r), 0), metres = add(list, r => r.metres), beats = list.filter(r => r.heart), time = add(beats, timeOf);
+  return { runs: list.length, metres, longest: Math.max(0, ...list.map(r => r.metres)), pace: metres ? add(list, timeOf) / (metres / 1000) : 0,
+    fastest: list.length ? Math.min(...list.map(r => timeOf(r) / (r.metres / 1000))) : 0, heart: time ? add(beats, r => r.heart * timeOf(r)) / time : 0 };
+}
+// Arrow, amount, word and percentage. good is the direction that's better: 1 up, -1 down, 0 neither
+function against(now, was, { show, up, down, good, step = 1 }) {
+  if (!was || now === null) return el('small', 'change', NOTHING);
+  const gap = Math.round(now / step) - Math.round(was / step);      // from the figures as shown, so they always add up
+  if (!gap) return el('small', 'change', 'No change');
+  const pc = Math.round(Math.abs(now - was) / was * 100), better = good * gap;
+  return el('small', 'change' + (better > 0 ? ' better' : better < 0 ? ' worse' : ''), (good < 0 ? gap < 0 : gap > 0) ? '▲ ' + up(show(Math.abs(gap) * step)) + pcOf(pc) : '▼ ' + down(show(Math.abs(gap) * step)) + pcOf(pc));
+}
+const pcOf = n => ' (' + (n ? n.toLocaleString('en-GB') : 'under 1') + '%)';
+function sumRow(name, value, changed) { const x = el('div'), dd = el('dd', '', value); x.append(el('dt', '', name), dd); if (changed) dd.append(changed); return x; }
+function drawStats() {
+  const d = runData(), day = (x, o) => x.toLocaleDateString('en-GB', o), p = periods(sumBy, sumBack), now = sums(runsIn(d.runs, p.from, p.to)), was = sums(runsIn(d.runs, p.before, p.until));
+  const span = (a, b) => { const o = { day: 'numeric', month: 'short' }; return (key(a) === key(b) ? '' : (a.getMonth() === b.getMonth() ? day(a, { day: 'numeric' }) : day(a, o)) + ' to ') + day(b, { ...o, ...(b.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }); };
+  for (const b of $('sumBy').children) b.setAttribute('aria-pressed', b.dataset.by === sumBy);
+  $('sumWhen').textContent = sumBy === 'week' ? (sumBack ? span(p.from, addDays(p.from, 6)) : 'This week') : sumBy === 'month' ? day(p.from, { month: 'long', year: 'numeric' }) : String(p.from.getFullYear());
+  $('sumNext').disabled = !sumBack; $('sumPrev').disabled = d.runs.at(-1).day >= key(p.from);
+  $('sumPrev').setAttribute('aria-label', 'Previous ' + sumBy); $('sumNext').setAttribute('aria-label', 'Next ' + sumBy);
+  // Until every run has loaded, a comparison would be wrong
+  const old = d.full ? was : sums([]), km = n => n.toFixed(1) + ' km', words = (a, b) => ({ up: x => x + ' ' + a, down: x => x + ' ' + b });
+  $('sumNote').textContent = d.full ? 'Compared with ' + span(p.before, p.until) + (p.part ? ', the same number of days' : '') + '.' : 'Still getting your runs from Garmin.';
+  $('sumRows').replaceChildren(
+    sumRow('Total distance', km(now.metres / 1000), against(now.metres / 1000, old.metres / 1000, { show: km, ...words('further', 'less'), good: 1, step: .1 })),
+    sumRow('Runs', String(now.runs), against(now.runs, old.runs, { show: n => n, up: x => 'Up ' + x, down: x => 'Down ' + x, good: 1 })),
+    sumRow('Longest run', now.runs ? kmOf(now.longest) : '–', against(now.runs ? now.longest / 1000 : null, old.longest / 1000, { show: n => n.toFixed(2) + ' km', ...words('further', 'shorter'), good: 1, step: .01 })),
+    sumRow('Average heart rate', now.heart ? Math.round(now.heart) + ' bpm' : '–', against(now.heart || null, old.heart, { show: n => n + ' bpm', up: x => 'Up ' + x, down: x => 'Down ' + x, good: 0 })),
+    sumRow('Average pace, all distances', now.pace ? clock(Math.round(now.pace)) + ' /km' : '–'));
+
+  if (sumBand === null) sumBand = bandOf(d.runs[0]);
+  $('sumBand').value = sumBand;
+  const mine = d.runs.filter(r => bandOf(r) === sumBand), a = sums(runsIn(mine, p.from, p.to)), b = d.full ? sums(runsIn(mine, p.before, p.until)) : sums([]), pace = { show: n => clock(n) + ' /km', ...words('faster', 'slower'), good: -1 };
+  $('bandRows').replaceChildren(...(a.runs || b.runs ? [['Average pace', 'pace'], ['Fastest pace', 'fastest']].map(([name, f]) => sumRow(name, a[f] ? clock(Math.round(a[f])) + ' /km' : '–', against(a[f] || null, b[f], pace))) : [el('p', 'empty', NOTHING)]));
+  paceChart(mine, p.to);
+}
+// Every run in the band over the 12 months up to the end of the period. Faster is higher
+function paceChart(mine, to) {
+  const box = $('paceChart'), points = runsIn(mine, addDays(new Date(to.getFullYear() - 1, to.getMonth(), to.getDate()), 1), to).reverse().map(r => ({ day: r.day, metres: r.metres, pace: Math.round(timeOf(r) / (r.metres / 1000)) }));
+  $('paceHead').hidden = !points.length;
+  if (!points.length) return box.replaceChildren();
+  const W = box.clientWidth, H = 170, L = 42, R = 12, T = 12, B = 24, at = Math.min(paceAt ?? points.length - 1, points.length - 1);
+  if (!W) return;                               // the page isn't showing
+  const v = points.map(p => p.pace), low = Math.min(...v), high = Math.max(...v), step = [5, 10, 15, 30, 60, 120, 300, 600, 1800].find(n => n * 3 >= high - low) || 3600;
+  let quick = Math.floor(low / step) * step, slow = Math.ceil(high / step) * step; if (quick === slow) { quick -= step; slow += step; }
+  const day = p => toDate(p.day).getTime(), t0 = day(points[0]), t1 = day(points.at(-1)), X = p => t1 === t0 ? (L + W - R) / 2 : L + 8 + (day(p) - t0) / (t1 - t0) * (W - L - R - 16), Y = n => T + (n - quick) / (slow - quick) * (H - T - B);
+  const make = (tag, set, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in set) e.setAttribute(k, set[k]); if (text !== undefined) e.textContent = text; svg.append(e); };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), when = (p, o = {}) => toDate(p.day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...o }), chosen = points[at];
+  for (const [k, x] of Object.entries({ viewBox: '0 0 ' + W + ' ' + H, height: H, tabindex: 0, role: 'img', 'aria-label': 'Pace of ' + plural(points.length, 'run') + ', ' + BANDS[sumBand][0] + '. Chosen: ' + clock(chosen.pace) + ' per km on ' + when(chosen, { year: 'numeric' }) + '. Use the arrow keys to read each run.' })) svg.setAttribute(k, x);
+  for (let n = quick; n <= slow; n += step) { make('line', { class: 'grid', x1: L, x2: W - R, y1: Y(n), y2: Y(n) }); make('text', { x: L - 8, y: Y(n) + 4, 'text-anchor': 'end' }, clock(n)); }
+  if (t1 === t0) make('text', { x: X(points[0]), y: H - 6, 'text-anchor': 'middle' }, when(points[0])); else { make('text', { x: L, y: H - 6 }, when(points[0], { year: 'numeric' })); make('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, when(points.at(-1), { year: 'numeric' })); }
+  make('line', { class: 'here', x1: X(chosen), x2: X(chosen), y1: T, y2: H - B });
+  if (points.length > 1) make('path', { class: 'trend', d: 'M' + points.map(p => X(p).toFixed(1) + ' ' + Y(p.pace).toFixed(1)).join('L') });
+  points.forEach((p, i) => { if (i !== at && points.length <= 40) make('circle', { class: 'dot', cx: X(p), cy: Y(p.pace), r: 4 }); });
+  make('circle', { class: 'dot on', cx: X(chosen), cy: Y(chosen.pace), r: 6 });
+  const read = el('div', 'readout', clock(chosen.pace) + ' /km '), go = i => { if (i !== at) { paceAt = i === points.length - 1 ? null : i; paceChart(mine, to); } };
+  read.append(el('small', '', when(chosen, { year: 'numeric' }) + ', ' + kmOf(chosen.metres)));
+  const pick = e => { const x = e.clientX - svg.getBoundingClientRect().left; go(points.reduce((a, p, j) => Math.abs(X(p) - x) < Math.abs(X(points[a]) - x) ? j : a, 0)); };
+  svg.onpointerdown = pick; svg.onpointermove = e => { if (e.pointerType === 'mouse' || e.buttons) pick(e); };
+  svg.onkeydown = e => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!by) return; e.preventDefault(); go(Math.max(0, Math.min(points.length - 1, at + by))); box.querySelector('svg')?.focus(); };
+  box.replaceChildren(read, svg);
+}
+function statsButtons() {
+  $('sumBand').replaceChildren(...BANDS.map(([name], i) => { const o = el('option', '', name); o.value = i; return o; }));
+  $('sumBand').onchange = e => { sumBand = +e.target.value; paceAt = null; drawStats(); };
+  for (const b of $('sumBy').children) b.onclick = () => { sumBy = b.dataset.by; sumBack = 0; paceAt = null; drawStats(); };
+  const go = n => { sumBack = Math.max(0, sumBack + n); paceAt = null; drawStats(); };
+  $('sumPrev').onclick = () => go(1); $('sumNext').onclick = () => go(-1);
+}
 function drawRuns() {
   const on = fitView === 'running', box = $('running');
   box.hidden = !on;
   if (!on || tab !== 'fitness') return;
   const d = runData(), r = relay(), last = d.runs[0];
   $('runsGo').textContent = r ? 'Refresh now' : 'Connect Garmin'; $('runsGo').disabled = runsBusy && !d.at;
-  $('runBest').hidden = $('runHistory').hidden = $('runMonths').hidden = !last;
+  $('runBest').hidden = $('runHistory').hidden = $('runMonths').hidden = $('runSum').hidden = !last;
   const when = d.at ? 'Last updated ' + garminTime(d.at) + '.' : '', later = r?.wait > Date.now() ? ' Next automatic try at ' + garminTime(r.wait) + '.' : '';
   $('runsNote').textContent = !r ? 'Connect Garmin to see your runs here.' : runsError ? runsError + ' ' + when + later : !d.full ? (runsBusy ? 'Getting your runs from Garmin…' + (last ? ' ' + d.runs.length + ' so far.' : '') : later.trim()) : (last ? '' : 'Garmin has no runs yet. ') + when + later;
   const top = $('runLast');
@@ -334,6 +421,7 @@ function drawRuns() {
   $('bestLong').replaceChildren(...[...d.runs].sort((a, b) => b.metres - a.metres).slice(0, 3).map(x => runRow(x, kmOf(x.metres), clock(timeOf(x)))));
   $('bestNote').textContent = [left ? 'Checked ' + (long.length - left) + ' of ' + long.length + ' longer runs, so the fastest times may still change. This carries on while this tab is open.' : '', unread ? plural(unread, 'run') + ' couldn’t be read, so ' + (unread === 1 ? 'it isn’t' : 'they aren’t') + ' in the fastest times.' : ''].filter(Boolean).join(' ');
   $('runsSaid').textContent = 'What Garmin sent, for fixing problems. Fastest times: ' + (d.said.list || 'not asked yet') + '. Records: ' + (d.said.records || 'not asked yet') + '. Last run checked: ' + (d.said.detail || 'none yet') + '. Latest run: ' + clock(last.secs) + ' in full, ' + (last.moving ? clock(last.moving) + ' moving' : 'no moving time sent') + '.';
+  drawStats();
   const now = new Date();
   chart('monthChart', Array.from({ length: 12 }, (_, i) => {
     const m = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1), mine = d.runs.filter(x => x.day.startsWith(key(m).slice(0, 7))), km = mine.reduce((n, x) => n + x.metres, 0) / 1000;

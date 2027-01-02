@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090605">
 <!-- Only this app's own code may run, and it may only talk to Google Sheets, your Garmin relay, Open-Meteo (weather), JokeAPI and Firebase (sync) -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://sheets.googleapis.com https://*.workers.dev https://api.open-meteo.com https://geocoding-api.open-meteo.com https://v2.jokeapi.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'self'">
-<meta name="planner-version" content="v3.07">
+<meta name="planner-version" content="v3.08">
 <meta name="referrer" content="no-referrer">
 <title>My 2027 planner</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -133,6 +133,10 @@
         <div id="runLast"></div>
         <p id="runsNote" role="status"></p>
       </section>
+      <section class="tile deep" id="runMonths">
+        <h2>Kilometres each month</h2>
+        <div id="monthChart"></div>
+      </section>
       <section class="tile deep" id="runHistory">
         <h2>Latest runs</h2>
         <ol id="runRows"></ol>
@@ -140,9 +144,16 @@
       </section>
       </div>
       <div class="runCol">
-      <section class="tile deep" id="runMonths">
-        <h2>Kilometres each month</h2>
-        <div id="monthChart"></div>
+      <section class="tile deep" id="runSum">
+        <h2>Running stats</h2>
+        <div id="sumBy" role="group" aria-label="Period"><button data-by="week">Week</button><button data-by="month">Month</button><button data-by="year">Year</button></div>
+        <div class="weeknav"><button id="sumPrev" aria-label="Previous">‹</button><b id="sumWhen" role="status"></b><button id="sumNext" aria-label="Next">›</button></div>
+        <dl class="sums" id="sumRows"></dl>
+        <p id="sumNote"></p>
+        <h3><label for="sumBand">Pace by distance</label><select id="sumBand"></select></h3>
+        <dl class="sums" id="bandRows"></dl>
+        <p id="paceHead">Each run, last 12 months. Higher is faster.</p>
+        <div id="paceChart"></div>
       </section>
       <section class="tile deep" id="runBest">
         <h3>Fastest 5k</h3><ol id="best5"></ol>
@@ -153,6 +164,7 @@
           <p>Runs come from your Garmin watch. A distance you type into Activity isn’t listed here.</p>
           <p>If you stood still for a minute or more in total, the time and pace are Garmin’s moving time, which leaves that out. Other apps, such as Strava, work it out their own way and can differ. Fastest 5k and 10k don’t use moving time.</p>
           <p>Fastest 5k and 10k are your quickest stretch of that length inside any run, so a 5k within a longer run counts. Garmin’s own times are used where it shares them, and the rest are worked out here. Time while your watch was paused is left out. A run your watch measured as just under 5 km, such as 4.98 km, doesn’t count.</p>
+          <p>In Running stats, average pace is all your time divided by all your distance. Pace is only compared between runs of a similar distance. Fastest pace is your quickest whole run in that band. Longer runs count for more in average heart rate.</p>
           <p>The route comes from the file your watch recorded. It’s drawn on this device. The street map behind it comes from OpenStreetMap, which then sees the area, your internet address and this planner’s web address. It doesn’t get your route, times or name. Your runs are kept on this device only.</p>
           <p id="runsSaid"></p>
         </details>
